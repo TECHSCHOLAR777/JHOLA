@@ -108,3 +108,57 @@ test('ties within ₹5 go to the better-rated app', () => {
   const r = optimise({ items, offers, fees: FEES, apps: ['blinkit', 'instamart'] });
   assert.deepEqual(r.best.apps, ['blinkit']);
 });
+
+test('multipacks count as pieces: "maggi 4" vs a 4 x 70 g pack buys 1 pack', () => {
+  const maggi = { id: 'm', name: 'maggi', quantity: 4, unit: 'pc', brand: 'maggi', allowSubstitute: true };
+  assert.equal(packsNeeded(maggi, parsePack('4 x 70 g')), 1);
+  assert.equal(packsNeeded(maggi, parsePack('70 g x 12')), 1);
+  assert.equal(packsNeeded(maggi, parsePack('70 g')), 4);
+  assert.equal(packsNeeded({ ...maggi, quantity: 6 }, parsePack('4 x 70 g')), 2);
+  const offers = buildOffers(maggi, 'zepto', [{ name: 'Maggi Masala Noodles', pack: '70 g', price: 14 }, { name: 'Maggi Masala Noodles', pack: '4 x 70 g', price: 52 }]);
+  assert.equal(offers[0].packLabel, '4 x 70 g');
+  assert.equal(offers[0].packs, 1);
+  assert.equal(offers[0].lineCost, 52);
+});
+
+test('optimiser looks past the first offer on each app', () => {
+  const items = [{ id: 'a' }];
+  // Listed dearest first (e.g. a stored or hand-built offer list).
+  const offers = { a: { blinkit: [{ ...offer('blinkit', 'a', 120), matchKind: 'exact' }, { ...offer('blinkit', 'a', 90), productName: 'cheap', matchKind: 'exact' }], zepto: [{ ...offer('zepto', 'a', 100), matchKind: 'exact' }] } };
+  const r = optimise({ items, offers, fees: FEES, apps: ['blinkit', 'zepto'] });
+  assert.equal(r.best.lines[0].offer.productName, 'cheap');
+  assert.equal(r.best.apps[0], 'blinkit');
+  // An explicit swap still wins.
+  const swapped = optimise({ items, offers, fees: FEES, apps: ['blinkit'], choice: { a: { blinkit: 0 } } });
+  assert.equal(swapped.best.total, 120 + 34);
+});
+
+test('same product in another size competes on cost; unit price breaks ties', () => {
+  const atta = { id: 'a', name: 'aashirvaad atta', quantity: 5000, unit: 'g', brand: 'aashirvaad', allowSubstitute: true };
+  const offers = buildOffers(atta, 'blinkit', [
+    { name: 'Aashirvaad Atta', pack: '5 kg', price: 260 },
+    { name: 'Aashirvaad Atta', pack: '10 kg', price: 240 },
+  ]);
+  assert.equal(offers[0].packLabel, '10 kg'); // ₹20 cheaper and more atta
+  const close = buildOffers(atta, 'blinkit', [
+    { name: 'Aashirvaad Atta', pack: '10 kg', price: 259.5 },
+    { name: 'Aashirvaad Atta', pack: '5 kg', price: 260 },
+  ]);
+  assert.equal(close[0].packLabel, '5 kg'); // under ₹1 apart: the exact size wins
+  const eggs = { id: 'e', name: 'eggs', quantity: 1, unit: 'pc', allowSubstitute: true };
+  const tie = buildOffers(eggs, 'zepto', [{ name: 'Eggs', pack: '6 pcs', price: 60 }, { name: 'Eggs', pack: '12 pcs', price: 60 }]);
+  assert.equal(tie[0].packLabel, '12 pcs');
+});
+
+test('tie rule is stable: input order does not change the winner', () => {
+  const items = [{ id: 'a' }];
+  // Three single-app plans, each within ₹5 of the next but instamart ≥ ₹5 from zepto.
+  const offers = { a: { zepto: [offer('zepto', 'a', 300)], blinkit: [offer('blinkit', 'a', 304)], instamart: [offer('instamart', 'a', 297)] } };
+  const winners = new Set();
+  for (const apps of [['blinkit', 'zepto', 'instamart'], ['instamart', 'zepto', 'blinkit'], ['zepto', 'instamart', 'blinkit']]) {
+    winners.add(optimise({ items, offers, fees: FEES, apps }).best.apps.join());
+  }
+  assert.equal(winners.size, 1);
+  // Cheapest is instamart 297; blinkit 304 is ₹7 away (not a tie); zepto 300 is within ₹5 and rated higher.
+  assert.deepEqual([...winners], ['zepto']);
+});
