@@ -1,0 +1,174 @@
+// Basket home: greeting, the big list box, editable rows, "Find cheapest".
+import { html, useRef, useState, useEffect } from '../h.js';
+import { APPS } from '/lib/basket.js';
+import { post } from '../api.js';
+import { useStore, getState, setDraft, toast, rememberJob, watchJob, loadJobList } from '../state.js';
+import { navigate } from '../router.js';
+import { greeting, appName, joinNames } from '../util.js';
+import { ErrorNote } from './ui.js';
+
+const EXAMPLES = ['doodh 2 packet, atta 5kg, maggi 4, dhaniya', 'amul butter 2, anda 12, bread, kela 6', 'chai patti 500g, cheeni 1kg, parle-g 4'];
+const UNITS = [['pc', 'pieces'], ['g', 'grams'], ['ml', 'ml']];
+
+export function Home() {
+  const s = useStore();
+  const { draft, profile, accounts, settings } = s;
+  const [pending, setPending] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [err, setErr] = useState('');
+  const ctrl = useRef(null);
+  const seq = useRef(0);
+  const timer = useRef(null);
+
+  const apps = draft.apps || (settings?.defaultApps?.length ? settings.defaultApps.filter((a) => APPS.includes(a)) : APPS);
+  const connected = (accounts || []).filter((a) => a.connected && !a.expired);
+  const needsSetup = accounts && !connected.length && !profile.pincode;
+
+  // Parse the latest text. Older requests are aborted and their answers ignored.
+  function parse(text) {
+    clearTimeout(timer.current);
+    ctrl.current?.abort();
+    const n = ++seq.current;
+    if (!text.trim()) { setPending(false); setDraft({ items: [], parsedText: text }); return Promise.resolve([]); }
+    const c = new AbortController();
+    ctrl.current = c;
+    setPending(true);
+    return post('/api/jhola/parse', { text }, { signal: c.signal }).then(({ items }) => {
+      if (n !== seq.current) return null;
+      const old = new Map(getState().draft.items.filter((i) => i.edited).map((i) => [i.raw, i]));
+      const merged = (items || []).map((i) => old.get(i.raw) || i);
+      setDraft({ items: merged, parsedText: text });
+      setPending(false);
+      return merged;
+    }).catch((e) => {
+      if (e.name === 'AbortError' || n !== seq.current) return null;
+      setPending(false);
+      setErr('Could not read the list. Please try again.');
+      return null;
+    });
+  }
+  useEffect(() => () => { clearTimeout(timer.current); ctrl.current?.abort(); }, []);
+
+  function onText(e) {
+    const text = e.currentTarget.value;
+    setDraft({ text });
+    setErr('');
+    clearTimeout(timer.current);
+    setPending(true);
+    timer.current = setTimeout(() => parse(text), 400);
+  }
+  function useExample(text) { setDraft({ text, items: [] }); parse(text); }
+
+  function editItem(k, patch) {
+    setDraft({ items: draft.items.map((it, i) => (i === k ? { ...it, ...patch, edited: true } : it)) });
+  }
+  function removeItem(k) { setDraft({ items: draft.items.filter((_, i) => i !== k) }); }
+  function toggleApp(a) {
+    const next = apps.includes(a) ? apps.filter((x) => x !== a) : APPS.filter((x) => x === a || apps.includes(x));
+    setDraft({ apps: next });
+  }
+
+  async function submit(e) {
+    e.preventDefault();
+    if (submitting) return;
+    setErr('');
+    setSubmitting(true);
+    try {
+      let items = s.draft.items;
+      if (pending || s.draft.parsedText !== s.draft.text) items = (await parse(s.draft.text)) || [];
+      items = items.filter((i) => String(i.name || '').trim());
+      if (!items.length) { setErr('Type what you need first, for example "doodh 2, atta 5kg".'); return; }
+      if (!apps.length) { setErr('Pick at least one app under "Which apps".'); return; }
+      const body = { items: items.map(({ edited, raw, ...i }) => i), apps };
+      const { id } = await post('/api/jhola', body);
+      rememberJob(id);
+      watchJob(id);
+      loadJobList();
+      navigate(`basket/${id}`);
+    } catch (ex) {
+      if (ex.code === 'busy' || ex.status === 409) {
+        const id = ex.data?.id || ex.data?.jobId;
+        toast('Jhola is already working on a list. Showing it now.');
+        if (id) { watchJob(id); navigate(`basket/${id}`); }
+      } else setErr(ex.message);
+    } finally { setSubmitting(false); }
+  }
+
+  const items = draft.items;
+  const showSkeleton = pending && !items.length && draft.text.trim();
+
+  return html`<section class="home">
+    <h1 class="hello">${greeting(profile.full_name)}</h1>
+    <p class="lede">Type your list the way you would say it. I find the cheapest way to buy it on ${joinNames(apps.map(appName)) || 'your apps'}.</p>
+
+    ${needsSetup && html`<div class="note warn"><span aria-hidden="true">👪</span>
+      <span>Ask your family to finish setup first: add your address and connect an app.</span>
+      <a class="btn small" href="#/family">Open Family</a></div>`}
+
+    <form class="list-form" onSubmit=${submit}>
+      <label class="field big-field">
+        <span class="field-title">Your list</span>
+        <textarea rows="4" maxlength="2000" value=${draft.text} onInput=${onText}
+          placeholder="doodh 2 packet, atta 5kg, maggi 4, dhaniya" aria-describedby="list-hint"></textarea>
+      </label>
+      <p id="list-hint" class="muted">Separate items with commas or new lines. Hindi words are fine.</p>
+
+      <div class="chips" role="group" aria-label="Examples">
+        <span class="muted">Try:</span>
+        ${EXAMPLES.map((x) => html`<button type="button" class="chip-btn" key=${x} onClick=${() => useExample(x)}>${x}</button>`)}
+      </div>
+
+      ${showSkeleton && html`<div class="items" aria-busy="true"><div class="skel"></div><div class="skel" style="width:70%"></div></div>`}
+      ${items.length > 0 && html`<div class="items" aria-live="polite">
+        <h2 class="items-title">I understood ${items.length === 1 ? '1 item' : `${items.length} items`}</h2>
+        ${items.map((it, k) => html`<${ItemRow} key=${it.id || k} it=${it} k=${k} onEdit=${editItem} onRemove=${removeItem} />`)}
+      </div>`}
+
+      <details class="apps-pick">
+        <summary>Which apps: ${joinNames(apps.map(appName)) || 'none'}</summary>
+        <fieldset><legend class="sr-only">Apps to check</legend>
+          ${APPS.map((a) => {
+            const acc = (accounts || []).find((x) => x.app === a);
+            const st = acc?.connected ? (acc.expired ? 'login expired' : 'connected') : 'not connected';
+            return html`<label class="check" key=${a}><input type="checkbox" checked=${apps.includes(a)} onChange=${() => toggleApp(a)} />
+              <span>${appName(a)} <span class="muted">(${st})</span></span></label>`;
+          })}
+        </fieldset>
+      </details>
+
+      <${ErrorNote} msg=${err} />
+      <button class="btn primary big wide" type="submit" disabled=${submitting || pending || !draft.text.trim()}>
+        ${submitting ? 'Starting…' : pending ? 'Reading your list…' : 'Find cheapest'}
+      </button>
+    </form>
+  </section>`;
+}
+
+function ItemRow({ it, k, onEdit, onRemove }) {
+  const id = `it-${k}`;
+  return html`<div class="item-row">
+    <div class="item-main">
+      <label class="field grow"><span>Item</span>
+        <input id=${`${id}-name`} value=${it.name} onInput=${(e) => onEdit(k, { name: e.currentTarget.value })} /></label>
+      <label class="field qty"><span>How much</span>
+        <input type="number" min="1" inputmode="numeric" value=${it.quantity}
+          onInput=${(e) => onEdit(k, { quantity: Math.max(1, Number(e.currentTarget.value) || 1) })} /></label>
+      <label class="field unit"><span>Unit</span>
+        <select value=${it.unit} onChange=${(e) => onEdit(k, { unit: e.currentTarget.value })}>
+          ${UNITS.map(([v, l]) => html`<option value=${v}>${l}</option>`)}
+        </select></label>
+      <button type="button" class="btn ghost icon" aria-label=${`Remove ${it.name}`} onClick=${() => onRemove(k)}>✕</button>
+    </div>
+    <details class="item-more">
+      <summary>Details${it.brand ? `: ${it.brand}` : ''}${it.allowSubstitute === false ? ' · exact only' : ''}</summary>
+      <div class="item-detail">
+        <label class="field"><span>Brand (optional)</span>
+          <input value=${it.brand || ''} placeholder="any brand"
+            onInput=${(e) => onEdit(k, { brand: e.currentTarget.value.trim().toLowerCase() || null })} /></label>
+        <label class="check"><input type="checkbox" checked=${it.allowSubstitute === false}
+          onChange=${(e) => onEdit(k, { allowSubstitute: !e.currentTarget.checked })} />
+          <span>Only this exact item, no swaps</span></label>
+      </div>
+    </details>
+  </div>`;
+}
