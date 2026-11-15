@@ -16,7 +16,7 @@ if (isMain && fs.existsSync('.env')) {
   }
 }
 
-const { DATA_DIR, readJSON, writeJSON } = await import('./lib/store.js');
+const { readJSON, writeJSON, shotsDir } = await import('./lib/store.js');
 const jobs = await import('./lib/jobs.js');
 const tf = await import('./lib/tinyfish.js');
 const { createAuth, createLimiter, originCheck } = await import('./lib/auth.js');
@@ -73,7 +73,7 @@ const UPSTREAM = 'The shopping service did not answer. Please try again in a min
 
 // Client sees a short message; details go to the server log only.
 function sendError(res, err) {
-  if (err.expose && err.status >= 400 && err.status < 500) {
+  if (err.expose && err.status >= 400 && (err.status < 500 || err.status === 503)) {
     const body = { error: err.message, code: err.code };
     if (err.jobId) body.jobId = err.jobId;
     return res.status(err.status).json(body);
@@ -87,9 +87,30 @@ function sendError(res, err) {
 const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((err) => sendError(res, err));
 const bad = (res, error) => res.status(400).json({ error, code: 'bad_request' });
 
-export function createApp(env = process.env) {
-  const auth = createAuth(env);
+// Per IP and per user: `limit` requests per window, else 429.
+function throttle(limiter) {
+  return (req, res, next) => {
+    const keys = [`ip:${req.ip}`, req.uid ? `uid:${req.uid}` : null].filter(Boolean);
+    const wait = Math.max(...keys.map((k) => limiter.blocked(k)));
+    if (wait) {
+      res.set('Retry-After', String(wait));
+      return res.status(429).json({ error: 'Too many requests. Please wait a little.', code: 'rate_limited', retryAfter: wait });
+    }
+    keys.forEach((k) => limiter.hit(k));
+    next();
+  };
+}
+
+const SHOT_RE = /^[0-9a-f-]{36}\.jpg$/;
+const APP_FEE_FIELDS = ['deliveryFee', 'freeDeliveryAbove', 'handlingFee', 'smallCartFee', 'smallCartThreshold'];
+const TEXT_SIZES = ['normal', 'large', 'xlarge'];
+
+// opts.validateKey: injectable TinyFish key check (tests).
+export function createApp(env = process.env, opts = {}) {
+  const auth = createAuth(env, opts);
   const pinLimiter = createLimiter({ limit: 5, windowMs: 15 * 60e3 });
+  const apiLimit = throttle(createLimiter({ limit: Number(env.API_RATE_LIMIT) || 1200, windowMs: 5 * 60e3 }));
+  const startLimit = throttle(createLimiter({ limit: Number(env.JOB_RATE_LIMIT) || 30, windowMs: 60 * 60e3 }));
 
   const app = express();
   app.disable('x-powered-by');
@@ -104,12 +125,22 @@ export function createApp(env = process.env) {
 
   // ---- sign in (open) ----
   app.post('/api/login', auth.login);
+  app.post('/api/session', wrap(auth.startSession));
+  app.delete('/api/session', auth.logout);
   app.post('/api/logout', auth.logout);
   app.get('/api/me', auth.me);
 
-  // ---- everything below needs a session ----
-  app.use(auth.requireAuth);
-  app.use('/shots', express.static(path.join(DATA_DIR, 'shots'), { fallthrough: false }));
+  // ---- everything below needs a session and runs as that user ----
+  app.use(auth.requireUser);
+  app.use(apiLimit);
+  // Screenshots: only from the signed-in user's own folder.
+  app.get('/shots/:file', (req, res) => {
+    if (!SHOT_RE.test(req.params.file)) return res.status(404).json({ error: 'Not found', code: 'not_found' });
+    res.set('Cache-Control', 'private, max-age=3600');
+    res.sendFile(path.join(shotsDir(), req.params.file), (err) => {
+      if (err && !res.headersSent) res.status(404).json({ error: 'Not found', code: 'not_found' });
+    });
+  });
 
   const profile = () => readJSON('profile.json', {});
 
@@ -124,34 +155,39 @@ export function createApp(env = process.env) {
     return { id: job.id };
   }
 
-  // ---- status ----
-  let walletCache = { at: 0, value: null };
-  app.get('/api/status', wrap(async (_req, res) => {
-    if (!process.env.TINYFISH_API_KEY) return res.json({ ready: false, keyValid: false, message: 'Jhola is not set up yet.' });
-    if (Date.now() - walletCache.at > 30000) {
+  // ---- status (per user: their own key and wallet) ----
+  const walletCache = new Map(); // uid -> { at, value }
+  app.get('/api/status', wrap(async (req, res) => {
+    if (auth.mode !== 'byok' && !process.env.TINYFISH_API_KEY) return res.json({ ready: false, keyValid: false, message: 'Jhola is not set up yet.' });
+    let c = walletCache.get(req.uid);
+    if (!c || Date.now() - c.at > 30000) {
       let wallet = null;
       try { wallet = await tf.getWallet(); } catch (err) {
-        console.error('[status] wallet check failed:', err.status || '', err.code || err.message);
+        console.error('[status] wallet check failed:', err.status || '', err.code || 'error');
       }
-      walletCache = { at: Date.now(), value: wallet };
+      c = { at: Date.now(), value: wallet };
+      walletCache.set(req.uid, c);
+      if (walletCache.size > 5000) walletCache.delete(walletCache.keys().next().value);
     }
-    const w = walletCache.value;
-    res.json(w ? { ready: true, keyValid: true, balance: w.available_balance, currency: w.currency } : { ready: true, keyValid: false });
+    const w = c.value;
+    res.json(w
+      ? { ready: true, keyValid: true, balance: w.available_balance, currency: w.currency, wallet: { balance: w.available_balance, currency: w.currency } }
+      : { ready: true, keyValid: false, wallet: null });
   }));
 
   // ---- chores ----
-  app.post('/api/price-hunt', wrap((req, res) => {
+  app.post('/api/price-hunt', startLimit, wrap((req, res) => {
     if (!String(req.body.product || '').trim()) return bad(res, 'Product is required');
     res.json(startChore('price_hunt', req.body));
   }));
-  app.post('/api/form-fill', wrap((req, res) => {
+  app.post('/api/form-fill', startLimit, wrap((req, res) => {
     if (!/^https?:\/\//.test(req.body.url || '')) return bad(res, 'A full https:// form URL is required');
     res.json(startChore('form_fill', req.body));
   }));
 
   // ---- Jhola: one list, three apps ----
   app.post('/api/jhola/parse', (req, res) => res.json({ items: parseList(String(req.body.text || '').slice(0, 2000)) }));
-  app.post('/api/jhola', wrap((req, res) => {
+  app.post('/api/jhola', startLimit, wrap((req, res) => {
     const items = (Array.isArray(req.body.items) ? req.body.items : []).slice(0, 25).map((i) => ({
       id: String(i?.id || crypto.randomUUID().slice(0, 8)).slice(0, 12),
       name: String(i?.name || '').trim().slice(0, 80),
@@ -172,7 +208,7 @@ export function createApp(env = process.env) {
     const acc = accounts.listAccounts();
     res.json(APPS.map((a) => ({ app: a, name: APP_NAMES[a], connected: !!acc[a]?.connectedAt, expired: !!acc[a]?.expired, connectedAt: acc[a]?.connectedAt || null })));
   });
-  app.post('/api/accounts/:app/open', wrap(async (req, res) => {
+  app.post('/api/accounts/:app/open', startLimit, wrap(async (req, res) => {
     // purpose "pay": the same window, opened on the shopper's own logged-in session so they can pay themselves.
     res.json(await accounts.openWindow(req.params.app, { purpose: req.body.purpose === 'pay' ? 'pay' : 'login' }));
   }));
@@ -189,7 +225,7 @@ export function createApp(env = process.env) {
     const plan = parseOrder(String(req.body.text || '').slice(0, 500), 'IN');
     res.json({ ...plan, stores: plan.store ? [plan.store] : publicSettings().defaultStores, usingDefaults: !plan.store });
   });
-  app.post('/api/order', wrap((req, res) => {
+  app.post('/api/order', startLimit, wrap((req, res) => {
     const text = String(req.body.text || '').trim();
     if (!text) return bad(res, 'Tell me what you need.');
     res.json(startChore('order', { text: text.slice(0, 500) }));
@@ -203,6 +239,9 @@ export function createApp(env = process.env) {
       simpleMode: !!s.simpleMode,
       caretakerName: s.caretakerName || '',
       caretakerPhone: s.caretakerPhone || '',
+      defaultApps: Array.isArray(s.defaultApps) && s.defaultApps.length ? s.defaultApps : APPS,
+      textSize: TEXT_SIZES.includes(s.textSize) ? s.textSize : 'normal',
+      feeOverrides: s.feeOverrides && typeof s.feeOverrides === 'object' ? s.feeOverrides : {},
       hasPin: !!s.pinHash,
     };
   }
@@ -226,6 +265,22 @@ export function createApp(env = process.env) {
     if (upgrade) writeJSON('settings.json', { ...cur, ...upgrade });
     return true;
   }
+  // Only known apps and fee fields, as rupee numbers 0..100000 (null clears one).
+  function cleanFees(raw) {
+    const out = {};
+    for (const a of APPS) {
+      const f = raw[a];
+      if (!f || typeof f !== 'object') continue;
+      const row = {};
+      for (const k of APP_FEE_FIELDS) {
+        if (f[k] === undefined) continue;
+        const n = f[k] === null || f[k] === '' ? null : Number(f[k]);
+        if (n === null || (Number.isFinite(n) && n >= 0 && n <= 100000)) row[k] = n;
+      }
+      if (Object.keys(row).length) out[a] = row;
+    }
+    return out;
+  }
   app.get('/api/settings', (_req, res) => res.json({ ...publicSettings(), stores: ORDER_STORES.map((d) => ({ domain: d, name: STORE_NAMES[d] || d })) }));
   app.put('/api/settings', (req, res) => {
     const cur = readJSON('settings.json', {});
@@ -237,6 +292,9 @@ export function createApp(env = process.env) {
       simpleMode: typeof b.simpleMode === 'boolean' ? b.simpleMode : !!cur.simpleMode,
       caretakerName: String(b.caretakerName ?? cur.caretakerName ?? '').slice(0, 80),
       caretakerPhone: String(b.caretakerPhone ?? cur.caretakerPhone ?? '').slice(0, 20),
+      defaultApps: Array.isArray(b.defaultApps) ? APPS.filter((a) => b.defaultApps.includes(a)) : cur.defaultApps,
+      textSize: TEXT_SIZES.includes(b.textSize) ? b.textSize : cur.textSize,
+      feeOverrides: b.feeOverrides && typeof b.feeOverrides === 'object' ? cleanFees(b.feeOverrides) : cur.feeOverrides,
     };
     if (b.newPin && /^\d{4,6}$/.test(String(b.newPin))) Object.assign(next, hashPin(String(b.newPin)));
     if (b.clearPin) { delete next.pinHash; delete next.pinSalt; }
@@ -250,14 +308,17 @@ export function createApp(env = process.env) {
 
   // ---- jobs ----
   const snapshot = (job) => ({ ...job, cost: jobs.costOf(job.usage) });
-  app.get('/api/jobs', (_req, res) => res.json(jobs.listJobs()));
+  // Every :id route sees only the signed-in user's jobs; anyone else's is a 404.
+  const notFound = (res) => res.status(404).json({ error: 'Not found', code: 'not_found' });
+  const ownJob = (req) => jobs.getJob(req.params.id, req.uid);
+  app.get('/api/jobs', (req, res) => res.json(jobs.listJobs(req.uid)));
   app.get('/api/jobs/:id', (req, res) => {
-    const job = jobs.getJob(req.params.id);
+    const job = ownJob(req);
     if (!job) return res.status(404).json({ error: 'Not found', code: 'not_found' });
     res.json(snapshot(job));
   });
   app.get('/api/jobs/:id/stream', (req, res) => {
-    const job = jobs.getJob(req.params.id);
+    const job = ownJob(req);
     if (!job) return res.status(404).json({ error: 'Not found', code: 'not_found' });
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     const send = (e) => res.write(`data: ${JSON.stringify(e)}\n\n`);
@@ -268,21 +329,21 @@ export function createApp(env = process.env) {
   });
   app.post('/api/jobs/:id/approve', (req, res) => {
     const data = req.body.data && typeof req.body.data === 'object' ? req.body.data : {};
-    const ok = jobs.answerApproval(req.params.id, !!req.body.approved, data);
+    const ok = !!ownJob(req) && jobs.answerApproval(req.params.id, !!req.body.approved, data);
     res.status(ok ? 200 : 409).json(ok ? { ok } : { ok, error: 'Nothing is waiting for an answer.', code: 'no_approval' });
   });
   app.post('/api/jobs/:id/cancel', wrap(async (req, res) => {
+    if (!ownJob(req)) return notFound(res);
     const job = await jobs.cancelJob(req.params.id);
-    if (!job) return res.status(404).json({ error: 'Not found', code: 'not_found' });
-    res.json(snapshot(job));
+    res.json({ ok: true, ...snapshot(job) });
   }));
-  app.post('/api/jobs/:id/rerun', wrap((req, res) => {
-    const job = jobs.getJob(req.params.id);
+  app.post('/api/jobs/:id/rerun', startLimit, wrap((req, res) => {
+    const job = ownJob(req);
     if (!job || !CHORES[job.type]) return res.status(404).json({ error: 'Not found', code: 'not_found' });
     const { profile: _p, settings: _s, ...input } = job.input || {};
     res.json(startChore(job.type, input));
   }));
-  app.delete('/api/jobs/:id', wrap(async (req, res) => res.json({ ok: await jobs.deleteJob(req.params.id) })));
+  app.delete('/api/jobs/:id', wrap(async (req, res) => res.json({ ok: !!ownJob(req) && await jobs.deleteJob(req.params.id) })));
 
   // ---- profile (used only by Form Fill, stored locally) ----
   app.get('/api/profile', (_req, res) => res.json(profile()));
@@ -302,6 +363,7 @@ export function createApp(env = process.env) {
     sendError(res, err);
   });
 
+  app.locals.authMode = auth.mode;
   return app;
 }
 
@@ -315,8 +377,8 @@ function start() {
   const HOST = process.env.HOST || '0.0.0.0';
   const server = app.listen(PORT, HOST, () => {
     console.log(`\n  🛍️  Jhola is running → http://localhost:${PORT} (listening on ${HOST})\n`);
-    if (!process.env.TINYFISH_API_KEY) console.log('  ⚠  TINYFISH_API_KEY is not set — add it to .env\n');
-    if (!process.env.APP_PASSWORD) console.log('  ⚠  APP_PASSWORD is not set — sign-in is off and only this computer can open Jhola\n');
+    if (app.locals.authMode !== 'byok' && !process.env.TINYFISH_API_KEY) console.log('  ⚠  TINYFISH_API_KEY is not set — add it to .env\n');
+    console.log(`  Sign-in mode: ${app.locals.authMode}${app.locals.authMode === 'none' ? ' (no sign-in; only this computer can open Jhola)' : ''}\n`);
   });
   server.on('error', (err) => {
     console.error(`\n  ✖  Could not listen on ${HOST}:${PORT}: ${err.code === 'EADDRINUSE' ? 'that port is already in use' : err.message}\n`);
