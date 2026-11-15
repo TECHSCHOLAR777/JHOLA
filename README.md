@@ -23,11 +23,16 @@ Settings (in `.env` or the environment):
 
 | Variable | What it does |
 | --- | --- |
-| `TINYFISH_API_KEY` | Your TinyFish key. Stays on the server. |
-| `APP_PASSWORD` | The household's sign-in password. **Required when `NODE_ENV=production`**: the server refuses to start without it. Unset in local dev means sign-in is off and only `localhost` can open Jhola. |
+| `AUTH_MODE` | `byok` (default in production): each person signs in with their own TinyFish key. `password`: one household, the server's key behind `APP_PASSWORD`. `none` (default in dev): no sign-in, only `localhost` can connect; refused in production. |
+| `TINYFISH_API_KEY` | The server's own key, for `password` and `none`. Not used in `byok`. |
+| `APP_PASSWORD` | Sign-in password for `password` mode (required there). |
 | `SESSION_SECRET` | Signs the sign-in cookie. Set a long random value; if missing, one is made at start-up and everyone signs in again after a restart. |
+| `SERVER_PEPPER` | `byok` only, required in production. Turns a key into a stable user id. Never change it after launch. |
 | `HOST` / `PORT` | Where to listen. Default `0.0.0.0:4321`. Use `HOST=127.0.0.1` to keep it on this machine. |
-| `MAX_ACTIVE_JOBS` | How many baskets or chores may run at once. Default `1`. |
+| `MAX_ACTIVE_JOBS` / `MAX_TOTAL_JOBS` | Baskets or chores at once, per person (default `1`) and on the whole server (default `4`). |
+| `MAX_WINDOWS` | App login windows open at once on the whole server (default `3`, one per person). |
+
+In `byok` mode the key is checked with TinyFish's read-only wallet call and then kept **only in the server's memory** for the session (12 hours, renewed while in use). It is never written to disk or logged. After a restart people sign in again. Each person's data (profile, settings, connected apps, fees, history, screenshots) lives in `data/users/<id>/`, and their app logins are profiles in their own TinyFish account. `password` and `none` keep using the flat `data/` files.
 
 Behind HTTPS (a reverse proxy or a host like Render), the cookie is marked `Secure` automatically; the server trusts one proxy hop. `GET /healthz` returns `ok` without sign-in, for health checks.
 
