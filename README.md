@@ -16,8 +16,20 @@ It also includes:
 npm install
 cp .env.example .env   # put your TINYFISH_API_KEY in it (or export it in your shell)
 npm start              # → http://localhost:4321
-npm test               # parser, matcher, optimiser and safety tests
+npm test               # parser, matcher, optimiser, safety and server tests
 ```
+
+Settings (in `.env` or the environment):
+
+| Variable | What it does |
+| --- | --- |
+| `TINYFISH_API_KEY` | Your TinyFish key. Stays on the server. |
+| `APP_PASSWORD` | The household's sign-in password. **Required when `NODE_ENV=production`**: the server refuses to start without it. Unset in local dev means sign-in is off and only `localhost` can open Jhola. |
+| `SESSION_SECRET` | Signs the sign-in cookie. Set a long random value; if missing, one is made at start-up and everyone signs in again after a restart. |
+| `HOST` / `PORT` | Where to listen. Default `0.0.0.0:4321`. Use `HOST=127.0.0.1` to keep it on this machine. |
+| `MAX_ACTIVE_JOBS` | How many baskets or chores may run at once. Default `1`. |
+
+Behind HTTPS (a reverse proxy or a host like Render), the cookie is marked `Secure` automatically; the server trusts one proxy hop. `GET /healthz` returns `ok` without sign-in, for health checks.
 
 Then:
 1. **Me:** add your name, phone, address and PIN code.
