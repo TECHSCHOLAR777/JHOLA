@@ -7,7 +7,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jhola-server-'));
-Object.assign(process.env, { JHOLA_DATA_DIR: dataDir, APP_PASSWORD: 'open sesame', SESSION_SECRET: 'test-secret', NODE_ENV: 'test' });
+Object.assign(process.env, { JHOLA_DATA_DIR: dataDir, AUTH_MODE: 'password', APP_PASSWORD: 'open sesame', SESSION_SECRET: 'test-secret', NODE_ENV: 'test' });
 delete process.env.TINYFISH_API_KEY;
 
 const { createApp } = await import('../server.js');
@@ -77,7 +77,7 @@ test('protected routes need a session', async () => {
   }
   const me = await req('GET', '/api/me');
   assert.equal(me.status, 200);
-  assert.deepEqual(me.json, { authed: false, authRequired: true });
+  assert.deepEqual(me.json, { authed: false, authMode: 'password', authRequired: true });
 });
 
 test('login, session cookie, logout', async () => {
@@ -95,7 +95,7 @@ test('login, session cookie, logout', async () => {
   assert.doesNotMatch(set, /Secure/); // plain http here
   const cookie = set.split(';')[0];
 
-  assert.deepEqual((await req('GET', '/api/me', { cookie })).json, { authed: true, authRequired: true });
+  assert.deepEqual((await req('GET', '/api/me', { cookie })).json, { authed: true, authMode: 'password', authRequired: true });
   assert.equal((await req('GET', '/api/jobs', { cookie })).status, 200);
 
   const tampered = cookie.slice(0, -2) + (cookie.endsWith('AA') ? 'BB' : 'AA');
@@ -153,6 +153,7 @@ test('one job at a time, cancel rejects the pending approval', async () => {
   assert.equal(cancelled.status, 200);
   assert.equal(cancelled.json.id, job.id);
   assert.equal(cancelled.json.status, 'cancelled');
+  assert.equal(cancelled.json.ok, true);
   await new Promise((r) => setImmediate(r));
   assert.equal(answer.approved, false);
   assert.equal(jobs.activeJobs().length, 0);
@@ -210,11 +211,14 @@ test('without APP_PASSWORD: auth off, but only localhost may connect', async () 
   const s = await listen(createApp({ NODE_ENV: 'development' }));
   const p = s.address().port;
   try {
-    assert.deepEqual((await req('GET', '/api/me', { p })).json, { authed: true, authRequired: false });
+    assert.deepEqual((await req('GET', '/api/me', { p })).json, { authed: true, authMode: 'none', authRequired: false });
     assert.equal((await req('GET', '/api/jobs', { p, headers: { Host: `localhost:${p}` } })).status, 200);
     const lan = await req('GET', '/api/jobs', { p, headers: { Host: 'evil.example' } });
     assert.equal(lan.status, 403);
     assert.equal((await req('GET', '/healthz', { p, headers: { Host: 'evil.example' } })).status, 200);
   } finally { s.close(); }
-  assert.throws(() => createApp({ NODE_ENV: 'production' }), /APP_PASSWORD/);
+  assert.throws(() => createApp({ NODE_ENV: 'production' }), /SERVER_PEPPER/); // production defaults to byok
+  assert.throws(() => createApp({ NODE_ENV: 'production', AUTH_MODE: 'password' }), /APP_PASSWORD/);
+  assert.throws(() => createApp({ NODE_ENV: 'production', AUTH_MODE: 'none' }), /local use only/);
+  assert.throws(() => createApp({ AUTH_MODE: 'bogus' }), /AUTH_MODE/);
 });
