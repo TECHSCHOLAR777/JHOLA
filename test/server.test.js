@@ -64,6 +64,7 @@ test('healthz and static are open, with security headers', async () => {
   assert.equal(h.text, 'ok');
   assert.match(h.headers['content-security-policy'], /frame-ancestors 'self'/);
   assert.match(h.headers['content-security-policy'], /frame-src [^;]*tinyfish\.io/);
+  assert.match(h.headers['content-security-policy'], /frame-src [^;]*https:\/\/\*\.unikraft\.app/);
   assert.equal(h.headers['x-content-type-options'], 'nosniff');
   assert.ok(h.headers['referrer-policy']);
   assert.equal((await req('GET', '/')).status, 200);

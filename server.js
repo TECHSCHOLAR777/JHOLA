@@ -40,8 +40,10 @@ const CHORES = {
 };
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
 
-// TinyFish live-view iframes come from *.tinyfish.io (e.g. tetra-data.production.tinyfish.io).
-const FRAME_SRC = ['https://*.tinyfish.io', 'https://*.tinyfish.ai', ...(process.env.CSP_FRAME_SRC || '').split(/\s+/).filter(Boolean)];
+// TinyFish live-view iframes come from *.tinyfish.io (e.g. tetra-data.production.tinyfish.io)
+// and, per docs.tinyfish.ai/live-preview, *.unikraft.app (e.g. tf-abc.fra0-tinyfish.unikraft.app).
+// CSP wildcards cover only the leftmost labels, so the UI also checks the -tinyfish.unikraft.app shape.
+const FRAME_SRC = ['https://*.tinyfish.io', 'https://*.tinyfish.ai', 'https://*.unikraft.app', ...(process.env.CSP_FRAME_SRC || '').split(/\s+/).filter(Boolean)];
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
