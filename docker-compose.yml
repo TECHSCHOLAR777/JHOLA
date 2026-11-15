@@ -1,0 +1,36 @@
+# VM deploy (Oracle Always Free / GCP e2-micro / any Linux box):
+#   cp .env.example .env   # fill TINYFISH_API_KEY, APP_PASSWORD, SESSION_SECRET, SITE_ADDRESS
+#   docker compose up -d --build
+services:
+  jhola:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: "4321"
+      JHOLA_DATA_DIR: /data
+    volumes:
+      - jhola-data:/data
+    expose:
+      - "4321"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - jhola
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  jhola-data:
+  caddy-data:
+  caddy-config:

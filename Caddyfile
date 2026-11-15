@@ -1,0 +1,12 @@
+# Automatic HTTPS (Let's Encrypt). SITE_ADDRESS is e.g. jhola.example.com or 203-0-113-5.sslip.io
+{$SITE_ADDRESS} {
+	encode zstd gzip
+	reverse_proxy jhola:4321 {
+		# SSE: send bytes as they arrive, never buffer
+		flush_interval -1
+		transport http {
+			read_timeout 0
+			response_header_timeout 0
+		}
+	}
+}
