@@ -8,7 +8,8 @@ export class ApiError extends Error {
   }
 }
 
-let onAuthLost = () => {};
+// Returns true when the session was restored (e.g. a remembered key re-sent) so the call can be retried once.
+let onAuthLost = async () => false;
 export const setAuthLostHandler = (fn) => { onAuthLost = fn; };
 
 const GENERIC = {
@@ -16,10 +17,12 @@ const GENERIC = {
   404: 'That is no longer here.',
   409: 'That was already done.',
   429: 'Too many tries. Please wait a minute.',
+  502: 'TinyFish is not answering right now. Please try again soon.',
+  503: 'Jhola is busy right now. Please try again in a few minutes.',
   500: 'Something went wrong. Please try again.',
 };
 
-export async function api(path, { method = 'GET', body, signal } = {}) {
+export async function api(path, { method = 'GET', body, signal, retried = false } = {}) {
   let res;
   try {
     res = await fetch(path, {
@@ -35,7 +38,10 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    if (res.status === 401 && data.code === 'auth') onAuthLost();
+    if (res.status === 401 && data.code === 'auth' && !retried && path !== '/api/session') {
+      if (await onAuthLost()) return api(path, { method, body, signal, retried: true });
+    }
+    if (data.code === 'server_busy') throw new ApiError(GENERIC[503], res.status, data.code, data);
     const msg = typeof data.error === 'string' && data.error.length < 200 ? data.error : GENERIC[res.status] || GENERIC[500];
     throw new ApiError(msg, res.status, data.code, data);
   }

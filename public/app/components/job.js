@@ -183,7 +183,7 @@ const OUTCOME = {
 
 function Outcome({ job }) {
   const [icon, title, text] = OUTCOME[job.status] || ['ℹ️', 'Finished', ''];
-  const msg = job.result?.message || text;
+  const msg = job.approval?.timedOut ? 'You did not answer in time, so I stopped. Nothing was added to any cart.' : job.result?.message || text;
   const setup = /setup|log ?in|connect/i.test(msg || '');
   const retryText = (job.input?.items || []).map((i) => i.raw || i.name).join(', ');
   return html`<section class="card outcome">

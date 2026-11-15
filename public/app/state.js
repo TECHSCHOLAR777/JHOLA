@@ -11,7 +11,9 @@ const store = (k, v) => { try { if (v === undefined) return localStorage.getItem
 let state = {
   boot: 'loading', // loading | login | ready | error
   bootError: '',
-  me: { authRequired: false, authed: true },
+  me: { authMode: 'none', authed: true },
+  wallet: undefined, // from /api/status: undefined = not loaded, null = unknown
+  keyValid: true,
   settings: null,
   profile: {},
   accounts: null, // null = not loaded yet
@@ -67,16 +69,63 @@ export function applyTextSize(size) {
 }
 applyTextSize(state.textSize);
 
+// ---------- TinyFish key (BYOK) ----------
+// The key lives only in this browser: sessionStorage by default, localStorage when "Remember on this device".
+// It is sent only in the body of POST /api/session, never in a URL or log.
+const KEY = 'jhola:tfkey';
+export function storedKey() {
+  try { return sessionStorage.getItem(KEY) || localStorage.getItem(KEY) || ''; } catch { return ''; }
+}
+function keepKey(key, remember) {
+  forgetKey();
+  try { (remember ? localStorage : sessionStorage).setItem(KEY, key); } catch {}
+}
+function forgetKey() {
+  try { sessionStorage.removeItem(KEY); } catch {}
+  try { localStorage.removeItem(KEY); } catch {}
+}
+
+// POST the key; throws ApiError (bad_key, rate_limited, upstream) on failure.
+export async function connectKey(apiKey, remember) {
+  await post('/api/session', { apiKey });
+  keepKey(apiKey, remember);
+  await boot();
+}
+
+let reauthing = null;
+function showSignIn() {
+  if (state.boot !== 'login') { closeAllStreams(); setState({ boot: 'login' }); }
+  return false;
+}
+// A 401 {code:'auth'} anywhere: re-send a remembered key once (e.g. after a server restart), else show sign-in.
+setAuthLostHandler(() => {
+  const key = storedKey();
+  if (state.me.authMode !== 'byok' || !key) return Promise.resolve(showSignIn());
+  reauthing ||= post('/api/session', { apiKey: key }).then(() => true, (e) => {
+    if (e.code === 'bad_key') forgetKey();
+    return showSignIn();
+  }).finally(() => { setTimeout(() => { reauthing = null; }, 5000); });
+  return reauthing;
+});
+
 // ---------- boot ----------
-setAuthLostHandler(() => { if (state.boot !== 'login') { closeAllStreams(); setState({ boot: 'login' }); } });
+function readMe(me) {
+  const authMode = me.authMode || (me.authRequired ? 'password' : 'none');
+  return { ...me, authMode, authed: authMode === 'none' || !!me.authed };
+}
 
 export async function boot() {
   setState({ boot: 'loading', bootError: '' });
   try {
-    let me = { authRequired: false, authed: true };
-    try { me = await api('/api/me'); } catch (e) { if (e.status !== 404) throw e; }
+    let me = { authMode: 'none', authed: true };
+    try { me = readMe(await api('/api/me')); } catch (e) { if (e.status !== 404) throw e; }
     setState({ me });
-    if (me.authRequired && !me.authed) return setState({ boot: 'login' });
+    if (!me.authed && me.authMode === 'byok' && storedKey()) {
+      try { await post('/api/session', { apiKey: storedKey() }); me = { ...me, authed: true }; setState({ me }); } catch (e) {
+        if (e.code === 'bad_key') forgetKey();
+      }
+    }
+    if (!me.authed) return setState({ boot: 'login' });
     const [settings, profile] = await Promise.all([api('/api/settings'), api('/api/profile').catch(() => ({}))]);
     setState({ settings, profile });
     if (settings.textSize) applyTextSize(settings.textSize);
@@ -96,9 +145,15 @@ export async function login(password) {
   await boot();
 }
 export async function logout() {
-  try { await post('/api/logout'); } catch {}
+  forgetKey();
+  try { await api(state.me.authMode === 'byok' ? '/api/session' : '/api/logout', { method: state.me.authMode === 'byok' ? 'DELETE' : 'POST' }); } catch {}
   closeAllStreams();
-  setState({ boot: 'login', jobs: {}, jobList: null, family: { unlocked: false, pin: '' } });
+  setState({ boot: 'login', me: { ...state.me, authed: false }, jobs: {}, jobList: null, accounts: null, wallet: undefined, family: { unlocked: false, pin: '' } });
+}
+
+// undefined = not loaded, null = unknown
+export async function loadWallet() {
+  try { const s = await api('/api/status'); setState({ wallet: s.wallet || null, keyValid: s.keyValid !== false }); } catch { setState({ wallet: null }); }
 }
 
 export async function loadAccounts() {
@@ -123,7 +178,8 @@ export async function saveSettings(patch) {
   if (patch.textSize) applyTextSize(patch.textSize);
 }
 export async function unlockFamily(pin) {
-  const { ok } = await post('/api/settings/unlock', { pin });
+  let ok = false;
+  try { ({ ok } = await post('/api/settings/unlock', { pin })); } catch (e) { if (e.code !== 'bad_pin' && e.status !== 403) throw e; }
   if (ok) setState({ family: { unlocked: true, pin } });
   return ok;
 }
@@ -143,7 +199,7 @@ function reduce(job, ev) {
     case 'update': return { ...j, ...(ev.patch || {}) };
     case 'usage': return { ...j, usage: ev.usage, cost: ev.cost };
     case 'approval': return { ...j, status: 'awaiting_approval', approval: ev.approval };
-    case 'approval_answer': return { ...j, status: 'running', approval: { ...j.approval, answered: ev.approved ? 'approved' : 'declined' } };
+    case 'approval_answer': return { ...j, status: 'running', approval: { ...j.approval, answered: ev.approved ? 'approved' : 'declined', timedOut: !!ev.timedOut } };
     case 'done': return { ...j, status: ev.status || 'done', result: ev.result ?? j.result, cost: ev.cost ?? j.cost, finishedAt: ev.t || Date.now() };
     case 'alert':
     case 'order_placed': return { ...j, alerts: [...(j.alerts || []), { code: ev.code || ev.kind, app: ev.app, msg: ev.msg }] };

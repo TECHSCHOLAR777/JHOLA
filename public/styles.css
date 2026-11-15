@@ -269,3 +269,11 @@ details[open] > summary::before { transform: rotate(90deg); }
 .subtabs button.active { background: var(--cream-2); border-color: var(--orange); }
 
 .boot-fail { text-align: center; padding: 2rem; }
+
+/* ---------- TinyFish key ---------- */
+.key-login { width: min(560px, 100%); text-align: left; }
+.key-login h1, .key-login .logo { text-align: center; }
+.steps { padding-left: 1.4rem; margin: .6rem 0; }
+.steps li { margin: .35rem 0; }
+.key-input { display: flex; gap: .4rem; align-items: center; }
+.key-input input { flex: 1; font-family: ui-monospace, Consolas, monospace; }

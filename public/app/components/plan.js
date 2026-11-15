@@ -86,6 +86,7 @@ export function Plan({ job }) {
         ${single && single.apps.join() !== p.apps.join() ? ` Only ${appName(single.apps[0])} would be ${rs(single.total)}.` : ''}
         ${!single && p.apps.length > 1 ? ' No single app has everything.' : ''}</p>
       ${p.missing.length > 0 && html`<p class="muted">${plural(p.missing.length, 'item')} not found on any app.</p>`}
+      ${a.expiresAt && html`<p class="muted small">Please decide by ${new Date(a.expiresAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}. After that I cancel and nothing goes in a cart.</p>`}
     </div>
 
     ${notConnected.length > 0 && html`<div class="note warn"><span aria-hidden="true">🔑</span>

@@ -1,18 +1,20 @@
 // Family (caretaker) page, behind the optional PIN: apps, address, defaults, text size, fees, PIN, usage.
 import { html, useEffect, useState } from '../h.js';
 import { APPS } from '/lib/basket.js';
-import { del, api } from '../api.js';
-import { useStore, setState, unlockFamily, saveProfile, saveSettings, loadAccounts, loadFees, loadJobList, toast, confirm, logout } from '../state.js';
+import { del } from '../api.js';
+import { useStore, setState, unlockFamily, saveProfile, saveSettings, loadAccounts, loadFees, loadJobList, loadWallet, toast, confirm, logout } from '../state.js';
 import { appName, ago } from '../util.js';
 import { Skeleton, ErrorNote } from './ui.js';
+import { KeySteps } from './login.js';
 
 export function Family() {
-  const { settings, family } = useStore();
+  const { settings, family, me } = useStore();
   if (!settings) return html`<${Skeleton} />`;
   if (settings.hasPin && !family.unlocked) return html`<${PinGate} />`;
   return html`<section class="family">
     <h1>Family settings</h1>
     <p class="lede">For the person who sets up Jhola. Connect the grocery apps once and add the delivery address.</p>
+    ${me.authMode === 'byok' && html`<${KeySection} />`}
     <${Apps} />
     <${Me} />
     <${Prefs} />
@@ -208,17 +210,33 @@ function Security() {
         <button class="btn primary" disabled=${busy}>${busy ? 'Saving…' : 'Save'}</button>
       </div>
     </form>
-    ${me.authRequired && html`<div class="actions"><button class="btn ghost" onClick=${logout}>Sign out of Jhola on this device</button></div>`}
+    ${me.authMode === 'password' && html`<div class="actions"><button class="btn ghost" onClick=${logout}>Sign out of Jhola on this device</button></div>`}
+  </${Section}>`;
+}
+
+const money = (w) => {
+  try { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: w.currency || 'USD' }).format(Number(w.balance) || 0); } catch { return `${Number(w.balance).toFixed(2)} ${w.currency || ''}`; }
+};
+
+function KeySection() {
+  const { wallet, keyValid } = useStore();
+  useEffect(() => { loadWallet(); }, []);
+  async function disconnect() {
+    const ok = await confirm({ title: 'Disconnect the TinyFish key?', body: 'Jhola forgets the key on this device. You will need to paste it again to use Jhola.', yes: 'Disconnect key', tone: 'danger' });
+    if (ok) logout();
+  }
+  const balance = wallet ? ` · balance ${money(wallet)}` : wallet === undefined ? ' · checking balance…' : '';
+  return html`<${Section} id="fam-key" title="TinyFish key">
+    <p class=${`state ${keyValid ? 'good' : 'warn'}`}><span aria-hidden="true">${keyValid ? '✅' : '⚠️'}</span>${` ${keyValid ? 'Key connected' : 'Key may not be working'}${balance}`}</p>
+    <p class="muted small">Price checks and cart fills are billed to this TinyFish account.</p>
+    <details><summary>How to get a new key</summary><${KeySteps} /></details>
+    <div class="actions"><button class="btn danger-ghost" onClick=${disconnect}>Disconnect key</button></div>
   </${Section}>`;
 }
 
 function Usage() {
-  const { jobList } = useStore();
-  const [wallet, setWallet] = useState(undefined);
-  useEffect(() => {
-    loadJobList();
-    api('/api/status').then((s) => setWallet(s.ready ? s.wallet : null)).catch(() => setWallet(null));
-  }, []);
+  const { jobList, wallet } = useStore();
+  useEffect(() => { loadJobList(); if (wallet === undefined) loadWallet(); }, []);
   if (!jobList) return html`<${Section} id="fam-use" title="Usage and cost"><div class="skel"></div></${Section}>`;
   const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
   const month = jobList.filter((j) => j.createdAt >= monthStart.getTime());
@@ -231,7 +249,7 @@ function Usage() {
       <div><dt>Carts filled</dt><dd>${ready}</dd></div>
       <div><dt>Cost this month</dt><dd>$${cost.toFixed(2)}</dd></div>
       <div><dt>Average per list</dt><dd>${baskets.length ? `$${(cost / baskets.length).toFixed(2)}` : '—'}</dd></div>
-      <div><dt>TinyFish balance</dt><dd>${wallet === undefined ? '…' : wallet ? `$${Number(wallet.balance).toFixed(2)}` : 'Unknown'}</dd></div>
+      <div><dt>TinyFish balance</dt><dd>${wallet === undefined ? '…' : wallet ? money(wallet) : 'Unknown'}</dd></div>
     </dl>
   </${Section}>`;
 }
