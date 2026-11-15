@@ -27,6 +27,8 @@ function App() {
     document.title = waiting.length ? `(${waiting.length}) Needs your OK · Jhola` : 'Jhola';
   }, [waiting.length]);
 
+  useEffect(() => { window.scrollTo(0, 0); }, [route.tab, route.id, route.sub]);
+
   // Reopen the last list if it is still going.
   useEffect(() => {
     if (s.boot !== 'ready' || route.tab !== 'basket' || route.id) return;
