@@ -51,7 +51,7 @@ export function safeUrl(raw, kind = 'live') {
   if (u.protocol !== 'https:' || u.username || u.password) return null;
   const host = u.hostname.toLowerCase();
   if (kind === 'web') return u.href; // labs only: any https page, opened with noopener
-  if (kind === 'live') return LIVE_HOST.test(host) || host === 'tinyfish.ai' || host.endsWith('.tinyfish.ai') ? u.href : null;
+  if (kind === 'live') return LIVE_HOST.test(host) || ['tinyfish.ai', 'tinyfish.io'].some((d) => host === d || host.endsWith(`.${d}`)) ? u.href : null;
   if (kind === 'app') return APP_HOSTS.some((d) => host === d || host.endsWith(`.${d}`)) ? u.href : null;
   return null;
 }
