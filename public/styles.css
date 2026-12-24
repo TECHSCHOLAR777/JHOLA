@@ -52,7 +52,7 @@ ul.clean li { padding: .3rem 0; display: flex; gap: .6rem; align-items: center; 
 
 /* ---------- header and tabs ---------- */
 .top { position: sticky; top: 0; z-index: 20; background: rgba(255, 255, 255, .95); backdrop-filter: blur(8px);
-  display: flex; align-items: center; gap: 1.2rem; padding: .6rem clamp(16px, 4vw, 40px); border-bottom: 1px solid var(--line); }
+  display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.2rem; padding: .6rem clamp(16px, 4vw, 40px); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: .5rem; text-decoration: none; color: var(--ink); min-height: var(--tap); }
 .logo { width: 2.1rem; height: 2.1rem; display: grid; place-items: center; font-size: 1.2rem; background: var(--cream-2); border-radius: 12px; }
 .logo.big { width: 4rem; height: 4rem; font-size: 2.2rem; border-radius: 20px; margin: 0 auto .6rem; }
@@ -69,12 +69,14 @@ ul.clean li { padding: .3rem 0; display: flex; gap: .6rem; align-items: center; 
   .top { justify-content: center; backdrop-filter: none; background: #fff; }
   .tabs { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; height: var(--nav-h); background: #fff; border-top: 1px solid var(--line-2);
     justify-content: space-around; gap: 0; padding: 0 .3rem env(safe-area-inset-bottom); box-shadow: 0 -4px 16px rgba(43, 33, 26, .06); }
-  .tabs button { flex: 1; flex-direction: column; justify-content: center; gap: 0; border-radius: 14px; padding: .2rem; font-size: .85rem; margin: .3rem .15rem; }
+  .tabs button { flex: 1; min-width: 0; flex-direction: column; justify-content: center; gap: 0; border-radius: 14px; padding: .2rem; font-size: .85rem; margin: .3rem .15rem; }
   .tabs button.active { box-shadow: inset 0 3px 0 var(--orange); }
   .tab-icon { font-size: 1.35rem; line-height: 1.1; }
   .dot-badge { position: absolute; top: 2px; right: 22%; }
   body { padding-bottom: calc(var(--nav-h) + 8px); }
 }
+
+.demo-bar { flex-basis: 100%; margin: 0; padding: .2rem .7rem; border-radius: 8px; text-align: center; font-size: .9rem; font-weight: 800; background: var(--warn-soft); color: var(--warn); }
 
 /* ---------- layout ---------- */
 main { max-width: 860px; margin: 0 auto; padding: 1.2rem clamp(16px, 4vw, 40px) 2.5rem; outline: none; }
@@ -188,6 +190,18 @@ details[open] > summary::before { transform: rotate(90deg); }
   .item-detail { grid-template-columns: 1fr; }
 }
 .apps-pick { margin: .6rem 0; }
+
+/* ---------- chat ---------- */
+.chat-log { display: flex; flex-direction: column; gap: .6rem; margin-bottom: .8rem; }
+.bubble { max-width: 85%; padding: .6rem .9rem; border-radius: 18px; overflow-wrap: anywhere; }
+.bubble p { margin: 0; white-space: pre-wrap; }
+.bubble.me { align-self: flex-end; background: var(--cream-2); border-bottom-right-radius: 6px; }
+.bubble.them { align-self: flex-start; background: var(--cream); border-bottom-left-radius: 6px; }
+.who { font-size: .9rem; color: var(--ink-2); }
+.chat-list li > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.chat-list .ask { flex-basis: 100%; }
+.chat-status { min-height: 1.55rem; }
+.chat-form { scroll-margin-bottom: calc(var(--nav-h) + 16px); }
 
 /* ---------- progress ---------- */
 .progress-head { display: flex; gap: 1rem; align-items: center; }

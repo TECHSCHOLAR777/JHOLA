@@ -6,6 +6,7 @@ import { needsOk, isActive, appName } from './util.js';
 import { Nav } from './components/nav.js';
 import { Login } from './components/login.js';
 import { Home } from './components/home.js';
+import { Chat } from './components/chat.js';
 import { JobView } from './components/job.js';
 import { Orders } from './components/orders.js';
 import { Family } from './components/family.js';
@@ -45,7 +46,7 @@ function App() {
   const alarms = placed.filter((a) => a.id !== route.id);
   return html`
     <a class="skip" href="#main" onClick=${(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
-    <${Nav} tab=${route.tab} okCount=${waiting.length} />
+    <${Nav} tab=${route.tab} okCount=${waiting.length} demo=${s.settings?.demo === true} />
     ${alarms.length > 0 && html`<div class="alarm-bar" role="alert">
       <span aria-hidden="true">🚨</span> An order may have been placed${alarms[0].app ? ` on ${appName(alarms[0].app)}` : ''}. Check the app now.
       <a class="btn small" href=${`#/basket/${encodeURIComponent(alarms[0].id)}`}>See what happened</a></div>`}
@@ -54,6 +55,7 @@ function App() {
       <a class="btn small primary" href=${`#/basket/${encodeURIComponent(banners[0].id)}`}>Look now</a></div>`}
     <main id="main" tabIndex="-1" class=${`tab-${route.tab}`}>
       ${route.tab === 'basket' && (route.id ? html`<${JobView} id=${route.id} />` : html`<${Home} />`)}
+      ${route.tab === 'chat' && html`<${Chat} />`}
       ${route.tab === 'orders' && html`<${Orders} id=${route.id} />`}
       ${route.tab === 'family' && html`<${Family} />`}
       ${route.tab === 'labs' && html`<${Labs} sub=${route.sub} id=${route.id} />`}

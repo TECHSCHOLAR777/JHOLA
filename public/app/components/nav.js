@@ -4,12 +4,13 @@ import { navigate, LABS } from '../router.js';
 
 const TABS = [
   ['basket', '🧺', 'Basket'],
+  ['chat', '💬', 'Chat'],
   ['orders', '🧾', 'Orders'],
   ['family', '👪', 'Family'],
   ...(LABS ? [['labs', '🧪', 'Labs']] : []),
 ];
 
-export function Nav({ tab, okCount }) {
+export function Nav({ tab, okCount, demo }) {
   function onKey(e) {
     const i = TABS.findIndex(([k]) => k === tab);
     const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
@@ -28,5 +29,6 @@ export function Nav({ tab, okCount }) {
         ${k === 'basket' && okCount > 0 ? html`<span class="dot-badge" aria-label=${`${okCount} waiting for your OK`}>${okCount}</span>` : null}
       </button>`)}
     </nav>
+    ${demo && html`<p class="demo-bar">Demo: sample prices, not real. Nothing is bought.</p>`}
   </header>`;
 }

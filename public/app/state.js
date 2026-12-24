@@ -8,6 +8,9 @@ const TEXT_KEY = 'jhola:textSize';
 const LAST_KEY = 'jhola:last';
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { return null; } return null; };
 
+// text = the unsent message box; busy = truthy while a reply is on its way.
+const emptyChat = () => ({ loaded: false, messages: [], items: null, jobId: null, text: '', busy: false, error: '' });
+
 let state = {
   boot: 'loading', // loading | login | ready | error
   bootError: '',
@@ -23,6 +26,7 @@ let state = {
   jobs: {}, // id -> full job kept live over SSE
   draft: { text: '', items: [], parsedText: '', apps: null },
   family: { unlocked: false, pin: '' },
+  chat: emptyChat(),
   toasts: [],
   dialog: null,
   win: null, // { app, purpose } when the app window is open
@@ -94,7 +98,7 @@ export async function connectKey(apiKey, remember) {
 
 let reauthing = null;
 function showSignIn() {
-  if (state.boot !== 'login') { closeAllStreams(); setState({ boot: 'login' }); }
+  if (state.boot !== 'login') { closeAllStreams(); setState({ boot: 'login', chat: emptyChat() }); }
   return false;
 }
 // A 401 {code:'auth'} anywhere: re-send a remembered key once (e.g. after a server restart), else show sign-in.
@@ -148,7 +152,7 @@ export async function logout() {
   forgetKey();
   try { await api(state.me.authMode === 'byok' ? '/api/session' : '/api/logout', { method: state.me.authMode === 'byok' ? 'DELETE' : 'POST' }); } catch {}
   closeAllStreams();
-  setState({ boot: 'login', me: { ...state.me, authed: false }, jobs: {}, jobList: null, accounts: null, wallet: undefined, family: { unlocked: false, pin: '' } });
+  setState({ boot: 'login', me: { ...state.me, authed: false }, jobs: {}, jobList: null, accounts: null, wallet: undefined, family: { unlocked: false, pin: '' }, chat: emptyChat() });
 }
 
 // undefined = not loaded, null = unknown

@@ -60,7 +60,7 @@ export function Home() {
   function useExample(text) { setDraft({ text, items: [] }); parse(text); }
 
   function editItem(k, patch) {
-    setDraft({ items: draft.items.map((it, i) => (i === k ? { ...it, ...patch, edited: true } : it)) });
+    setDraft({ items: draft.items.map((it, i) => (i === k ? { ...it, ...patch, question: null, edited: true } : it)) });
   }
   function removeItem(k) { setDraft({ items: draft.items.filter((_, i) => i !== k) }); }
   function toggleApp(a) {
@@ -78,8 +78,9 @@ export function Home() {
       if (pending || s.draft.parsedText !== s.draft.text) items = (await parse(s.draft.text)) || [];
       items = items.filter((i) => String(i.name || '').trim());
       if (!items.length) { setErr('Type what you need first, for example "doodh 2, atta 5kg".'); return; }
+      if (items.some((i) => i.question)) { setErr('Please check the questions under your items first.'); return; }
       if (!apps.length) { setErr('Pick at least one app under "Which apps".'); return; }
-      const body = { items: items.map(({ edited, raw, ...i }) => i), apps };
+      const body = { items: items.map(({ edited, raw, question, ...i }) => i), apps };
       const { id } = await post('/api/jhola', body);
       rememberJob(id);
       watchJob(id);
@@ -95,6 +96,7 @@ export function Home() {
   }
 
   const items = draft.items;
+  const asking = !pending && items.some((i) => i.question);
   const showSkeleton = pending && !items.length && draft.text.trim();
 
   return html`<section class="home">
@@ -137,9 +139,11 @@ export function Home() {
       </details>
 
       <${ErrorNote} msg=${err} />
-      <button class="btn primary big wide" type="submit" disabled=${submitting || pending || !draft.text.trim()}>
+      <button class="btn primary big wide" type="submit" disabled=${submitting || pending || asking || !draft.text.trim()}
+        aria-describedby=${asking ? 'ask-hint' : undefined}>
         ${submitting ? 'Starting…' : pending ? 'Reading your list…' : 'Find cheapest'}
       </button>
+      ${asking && html`<p id="ask-hint" class="tag-warn">First answer the questions under your items.</p>`}
     </form>
   </section>`;
 }
@@ -159,6 +163,8 @@ function ItemRow({ it, k, onEdit, onRemove }) {
         </select></label>
       <button type="button" class="btn ghost icon" aria-label=${`Remove ${it.name}`} onClick=${() => onRemove(k)}>✕</button>
     </div>
+    ${it.question && html`<div class="note warn"><span aria-hidden="true">❓</span><span>${it.question}</span>
+      <button type="button" class="btn small" aria-label=${`This is right: ${it.name}`} onClick=${() => onEdit(k, {})}>This is right</button></div>`}
     <details class="item-more">
       <summary>Details${it.brand ? `: ${it.brand}` : ''}${it.allowSubstitute === false ? ' · exact only' : ''}</summary>
       <div class="item-detail">

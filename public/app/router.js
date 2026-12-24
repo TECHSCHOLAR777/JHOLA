@@ -1,8 +1,8 @@
-// Hash routes: #/basket, #/basket/<jobId>, #/orders, #/orders/<jobId>, #/family, #/labs/<order|compare|forms>[/<jobId>]
+// Hash routes: #/chat, #/basket, #/basket/<jobId>, #/orders, #/orders/<jobId>, #/family, #/labs/<order|compare|forms>[/<jobId>]
 import { useEffect, useState } from './h.js';
 
 export const LABS = new URLSearchParams(location.search).has('labs');
-const TABS = ['basket', 'orders', 'family', ...(LABS ? ['labs'] : [])];
+const TABS = ['basket', 'chat', 'orders', 'family', ...(LABS ? ['labs'] : [])];
 
 export function parseHash(hash = location.hash) {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
