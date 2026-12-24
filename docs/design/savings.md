@@ -8,12 +8,12 @@ Read on 2026-12-25 from public pages. They show why a fixed formula cannot work.
 
 | Fact | Example |
 | --- | --- |
-| Percent with a cap and a minimum | SBI Visa debit on Zepto: 25% off, up to ₹200, on ₹599 or more ([source](https://community.tapnow.in/t/sbi-visa-debit-grocery-offers-till-31-dec-2026-bigbasket-and-zepto/2877)) |
+| Percent with a cap and a minimum | SBI Visa debit on Zepto: "up to 25%" off, at most ₹200, on ₹599 or more ([source](https://community.tapnow.in/t/sbi-visa-debit-grocery-offers-till-31-dec-2026-bigbasket-and-zepto/2877)) |
 | Depends on the exact card | Same bank, cheaper card, smaller cap |
 | Limited use | Once per card per month; once in the whole period |
 | Some items do not count | Baby food, tobacco, sometimes milk |
 | Money now or later | Instant discount, or cashback weeks later |
-| Fees move | Zepto dropped its handling fee in November 2025; another shop's went from ₹5 to ₹13 within 2026 ([source](https://thehindubusinessline.com/companies/the-end-of-free-convenience-quick-commerce-platforms-raise-fees-as-focus-shifts-to-profitability/article71849684.ece)) |
+| Fees move | Zepto dropped its handling fee in November 2025 and brought back ₹13 in 2026. Blinkit's went from ₹5 to ₹13 ([source](https://thehindubusinessline.com/companies/the-end-of-free-convenience-quick-commerce-platforms-raise-fees-as-focus-shifts-to-profitability/article71849684.ece)) |
 
 ## Rules
 

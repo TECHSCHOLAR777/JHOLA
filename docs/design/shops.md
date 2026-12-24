@@ -1,0 +1,80 @@
+# How Jhola reaches the shops
+
+Status: draft 1, 2026-12-25. Needs a review, and one sign-in test with a real account, before it is frozen.
+
+## What changed
+
+Jhola was designed to drive each shop's website with a web agent. All three shops now publish a way for shopping agents.
+
+| Shop | Official way | Seen by us |
+| --- | --- | --- |
+| Instamart | A server with search, cart, coupon and bill tools ([docs](https://mcp.swiggy.com/builders/docs/reference/instamart/)) | Server answers, sign-in details published |
+| Zepto | A server with search and cart tools ([readme](https://github.com/zeptonow/mcp)) | Server answers. Cart and checkout are separate permissions |
+| Blinkit | Tools inside its web page ([guide](https://blinkit.com/llms.txt)) | Guide only. We have not seen the tools run |
+
+Shop rules also matter. Swiggy's site terms forbid robots, and Blinkit's are reported to ([summary of both](https://apiforagents.dev/guides/blinkit-zepto-instamart-api)). So the official way is not only faster. It is the way we are invited to use.
+
+## Order of choice
+
+1. Official connection.
+2. A TinyFish agent, where no official way works, and only where the shop's rules allow it.
+3. The person: a list with links to open each product.
+
+TinyFish stays useful for what no shop connection offers: reading bank offer pages, and driving Blinkit's page tools.
+
+## One interface
+
+The rest of Jhola does not know which way is used.
+
+```js
+shop.search(items, address)   // products: id, name, pack, price, stock, sponsored
+shop.price(lines, address)    // the shop's own bill: [{ label, amount }], toPay, coupons
+shop.fill(lines, address)     // only after approval
+shop.can                      // { search, price, fill, guest }
+```
+
+`shop.price` is the big gain. The shop itself lists each charge and coupon, so rules come from real bills, not articles.
+
+## Reading and solving take turns
+
+```mermaid
+flowchart LR
+  A[Rules we know] --> B[Solver proposes carts]
+  B --> C[Shop prices those carts]
+  C --> D{Same as ours?}
+  D -- yes --> E[Show the plan]
+  D -- no --> F[Correct the rule] --> B
+```
+
+At most 3 rounds. The result is a plan whose bills came from the shops.
+
+**Open question, blocks the freeze.** Pricing a cart may change the person's real cart, and nothing may enter a cart before approval. Instamart documents a guest mode by location, which may price without touching the account. If that fails: only price a cart after approval, as today.
+
+## Safety
+
+- Only these actions are ever callable: search, read addresses, read cart, read coupons, and after approval change cart and apply a coupon. The list is in code, and anything else is refused before it is sent.
+- **Checkout, payment, order confirmation and address changes are not on it.** On Instamart checkout places a real order. The older readme says such orders cannot be cancelled.
+- On Zepto we ask for catalogue and cart permission, never checkout.
+- New or changed tools from a shop are ignored until a person adds them.
+- Sign-in happens on the shop's own page. We keep only the token, encrypted, per person, and can revoke it.
+- Text from a shop is data. It never becomes an instruction.
+
+## Privacy rules we must follow
+
+Swiggy lets us use its data for the person's current task only, not for analytics or training without separate consent. Data processed outside India needs an agreement first. Two effects on us:
+
+- "Usual price" and past prices from Instamart need the person's clear yes, or are not kept.
+- Item matching stays in our own code. A language model outside India does not receive shop responses.
+
+## Before real users
+
+Swiggy gives production access by application, with a video of the working flow. Until then this is for local use by the account owner. Zepto also allows sign-in only from listed addresses, including localhost.
+
+## To find out with one signed-in test
+
+| Question | Why |
+| --- | --- |
+| Can a guest price a cart on Instamart? | Decides the loop above |
+| Does Zepto return each fee separately? | Its tools have no published format |
+| Does a cart filled this way appear in the phone app? | The person pays there. Zepto says it syncs |
+| How long do 10 items take? | Against 9.5 minutes for 2 items with web agents |

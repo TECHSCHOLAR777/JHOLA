@@ -14,7 +14,7 @@ Measured numbers only. Last updated 2026-12-25. Targets are marked as targets.
 
 | Measure | Result |
 | --- | --- |
-| Automated tests | 254 pass, up from 21 at the start of this work |
+| Automated tests | 264 pass, up from 21 at the start of this work |
 | Known package security problems | 0 (`npm audit`) |
 | CI | Node 22 and 24 on every push |
 
@@ -46,14 +46,15 @@ The fairer test. 35 lists written after the code by the reviewing agent, not the
 
 Round 2 tested reading and questions together, on 50 other lists, after step 1 was built.
 
-| | Round 2 | Round 3, 50 more lists |
-| --- | --- | --- |
-| Silent mistakes | **0 of 50** | **1 of 50**: "3 darjan ande" became 30 eggs |
-| Questions nobody needed | **12 of 50** | **11 of 50** |
+| New lists each time | Round 2 | Round 3 | Round 4 |
+| --- | --- | --- | --- |
+| Silent mistakes | **0 of 50** | **1 of 50**: "3 darjan ande" became 30 eggs | **0 of 50** |
+| Questions nobody needed | **12 of 50** | **11 of 50** | **0 of 50** |
+| Should have asked, did not | not counted | not counted | **1 of 50**: "sabzi" |
 
 A question costs a tap, a silent mistake costs money, so the first number comes first. But an app that nags gets dropped, so the second is a defect too.
 
-Between rounds the builder brought needless questions to 0 of 42 **on lists they wrote themselves**. On new lists it hardly moved. Adding names one by one does not generalise, so the rule itself is now changing.
+Between rounds 2 and 3 we added missing names one by one. It hardly helped on new lists. Before round 4 we changed the rule: an unknown word is searched as written and marked, and only near matches and risky items ask.
 
 A used input joins the test set, so each round needs new ones.
 
@@ -69,7 +70,15 @@ The builder wrote these slips, so treat them as a check, not a forecast. Spellin
 
 ### Right product
 
-40 new pairs, such as "tomato" and ketchup: 34 judged as wanted. **4 wrong products were accepted**, such as Kinder Joy for eggs. Being fixed.
+Pairs such as "salt" and "Salt Lamp", new each round.
+
+| | Round 1 | Round 2 | Round 3 |
+| --- | --- | --- | --- |
+| How it judges | Word list | Longer word list | One rule: explain every word after the item's name, or be unsure |
+| Wrong product accepted | **4 of 40** | **7 of 40** | **0 of 32** |
+| Right product that needs a yes | 0 | 1 | 4 |
+
+The longer list did worse on new names. The general rule did better, at the cost of a few more taps.
 
 ### Cheapest plan
 

@@ -24,6 +24,20 @@ Several bands are several rules. Two examples:
 | ₹30 delivery below ₹199 | add 3000 when goods < 19900 |
 | 25% off up to ₹200 from ₹599, SBI Visa debit | subtract 25% of counted, cap 20000, when counted >= 59900 and bank = sbi and network = visa and type = debit |
 
+## Fixed goals, free means
+
+People set a few high-level rules. The agent decides everything below them from what it sees.
+
+| Fixed, in code | Free, decided from the situation |
+| --- | --- |
+| Buy what was asked, or ask first | Which words to search, which result to open, when to try another name |
+| Lowest total the person will pay | Which app, how many carts, which item moves where |
+| Never pay, never fill without a yes | Which page to read next for a charge or offer |
+| Stay in the family limit and the checking limit | Which carts are worth asking the shop to price |
+| Say how sure we are | What an unknown charge is, and which rule describes it |
+
+The agent proposes. Code scores every proposal by the same goal and refuses any that breaks a fixed rule. So a new charge, shop layout or offer needs no new code, but it cannot loosen a limit.
+
 ## The small language
 
 Closed on purpose, so an agent can describe a new charge but cannot invent behaviour.
@@ -36,6 +50,22 @@ Closed on purpose, so an agent can describe a new charge but cannot invent behav
 | Comparisons | `=`, `!=`, `<`, `>=`, `in`. All must hold |
 
 Something it cannot say, such as "buy 2 get 1", is kept as text, shown to the person, and not counted. When the same kind turns up often, we extend the language, with a test.
+
+### What real offers taught us
+
+21 offers and 10 charges are recorded in `test/fixtures/offers.js`, with their words and source. The first version of this language could not say these:
+
+| Real wording | Added |
+| --- | --- |
+| "**Upto** 25% off" | `most: true`. Shown as "up to", never as a sum |
+| "orders **above** ₹500", others "₹599 and above" | `>` as well as `>=` |
+| "up to 3 times per card", "5 a month and ₹1,000 a month" | A use limit and a money limit per period |
+| "Saturday only" | `weekday`, already there |
+| One code per order, while card cashback still counts | `slot: 'code' \| 'card' \| 'cashback'`, one offer in each |
+| Card used through UPI does not count | `payBy: 'card'` |
+| "Valid on app only" | `channel: 'app'`. We cannot test it, so it is only "maybe" |
+
+Pages also disagree. One says a Kotak offer runs to March 2027, the bank's own page said it ended in November. In one month Zepto's handling fee was reported as ₹13 and as ₹0. Only the shop's bill settles it.
 
 ## From page to total
 
