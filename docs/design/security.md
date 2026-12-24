@@ -1,32 +1,39 @@
-# Security and risk
+# Security
 
-Trust boundaries and what can go wrong.
-
-## Risks
-
-| Risk | Likelihood | Effect | Answer |
-| --- | --- | --- | --- |
-| Too many questions, user gives up | High | High | Limit of 3, usuals first, one-tap answers, visible defaults |
-| Catalogue wrong or thin for a region | High | Medium | Unknown needs still work after one confirmation; data file easy to extend |
-| Typo fix turns a real product into another | Medium | High | Only suggest; never on short words or known brands |
-| Translated words are wrong | Medium | High | Echo every item back before spending; native speaker review before claiming a language |
-| Substitute harms someone (allergy, diet, medicine) | Low | Severe | Hard lines in code, avoid list, explicit yes |
-| A new route skips the gate | Medium | High | One `startBasket`; a test lists every route that can start a run |
-| Secret detector misses or over-blocks | Medium | High | Shared tests; ask again politely; no model decides this |
-| Shop page text tries to instruct the agent | Medium | High | Page text is data; schema output; no pay tool; server checks results |
-| Shop layout changes | High | High | Browser scan fallback, honest "could not check" |
-
-## Security boundaries
+## Who we trust
 
 ```mermaid
 flowchart LR
-  U[User text, voice] -->|secret guard, size limit| S[Server rules]
-  S -->|redacted, no profile data| M[LLM, optional]
-  M -->|tool requests only| S
-  S -->|one gate: resolved, limits, budget| T[TinyFish agents]
-  T -->|schema, block and order checks| S
-  S -->|escaped text| B[Browser]
+  U[User text] -->|secret check, size limit| S[Server rules]
+  S -->|words only| M[Model, optional]
+  M -->|asks for tools| S
+  S -->|counted, resolved, allowed| T[TinyFish agents]
+  T -->|checked result| S
+  S -->|escaped| B[Browser]
   F[Family PIN] --> S
 ```
 
-The model never holds keys, profile data or a way to spend. Shop pages, model output and browser requests are all untrusted.
+Trusted: server code and the family PIN. Not trusted: browser requests, model output, shop pages, shared links.
+
+| Threat | Defence |
+| --- | --- |
+| A route that spends without the checks | Money leaves only through `lib/tinyfish.js`, which calls `spend()`. A test walks the router and fails on any POST route nobody has classified |
+| Order, Compare and Forms skip the basket rules | Off unless `JHOLA_LABS=1`. When on, they are counted and Order obeys the avoid list |
+| Client claims an item is resolved, or a swap is accepted | The server resolves and judges again; an unaccepted swap is refused |
+| Secret typed into any box | `hasSecret` in parse, start, chat, order, compare, forms and settings, before storing, logging or sending |
+| Speech | The browser maker may process the sound before we see it. The screen says so; we do not claim otherwise |
+| Shop page or product name gives orders to an agent | Names are cut to 120 characters, stripped of quotes and line breaks, and marked as data. Agents have no pay tool. Results follow a schema and are checked |
+| Agent orders or pays anyway | Order check after every run, stop all carts, alarm |
+| Fill empties the user's own cart | Said on the plan before approval, and again after |
+| Visitor spends the owner's money | Own key per visitor; the owner's model key is never used for them |
+| Limits changed by the wrong person | Family PIN; wrong tries are limited |
+
+## Risks we accept or watch
+
+| Risk | Chance | Harm | Answer |
+| --- | --- | --- | --- |
+| Too many questions, user gives up | High | High | Usuals first, joined questions, remembered answers, count questions per list in evals |
+| Wrong correction | Medium | High | Never silent; typo set must show 0 |
+| Shop layout changes | High | High | Browser scan, honest message |
+| Catalogue has gaps | High | Medium | Unknown words still work after one yes |
+| Wrong word in a new language | Medium | High | One language at a time, native reader before release |

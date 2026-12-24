@@ -1,26 +1,47 @@
 # Requirements
 
-What the system must do. Ids (R1 to R10) are used in tests and commits.
+What the backend must do. Tests and commits use the ids. Frozen 2026-12-25; a change needs a line in `DECISIONS.md`.
 
 ## Problem
 
-Every price check runs paid web agents on the user's own TinyFish key ($0.016 per agent step). Today Jhola can start one while still unsure what the user wants. "milk" goes to three apps, returns toned, full cream, soy and flavoured milk, and only then is the choice made. The matcher even accepts "Dairy Milk chocolate" as an exact match for "milk". The user pays for the confusion.
+A price check runs paid web agents on the user's own key ($0.016 per agent step). Today one can start while Jhola is still unsure what the user wants, so the user pays for the confusion.
 
-**Principle: no paid run starts until every item is specific enough to buy, or the user has said "any is fine".**
+## Understanding
 
-## Requirements
+| Id | The system must |
+| --- | --- |
+| R1 | Start no paid run while any item is open: name doubtful, amount doubtful, or a detail that changes the product missing |
+| R2 | Score how sure it is of each name. Sure: go on and show the reading. Likely or unsure: ask. Unknown: ask to search the words as written. See [understanding.md](understanding.md) |
+| R3 | Fill details from the words first, then past purchases, then a safe default. Show every default before the paid check |
+| R4 | Show at most 3 questions at a time, one tap each. An item left open is answered, searched as written, or left out by the user. Never by Jhola |
+| R5 | Read English, Hindi and Hinglish first. In a script it cannot read, say so and spend nothing. Then add Marathi, Bengali, Tamil and Telugu one at a time |
 
-| Id | The system must | Checked by |
-| --- | --- | --- |
-| R1 | Find missing details (type, size) before any paid run, using rules that cost nothing | tests count paid runs for vague lists: 0 |
-| R2 | Ask only what changes the product, at most 3 questions per list, each with one-tap choices, "My usual" and "Any is fine" | tests on question count and order |
-| R3 | Use what it knows first: words said, then past purchases, then a default that is shown and can be changed | tests on where each detail came from |
-| R4 | Suggest a correction for likely typos ("milok" → "milk?"), never correct silently | typo cases |
-| R5 | When the exact product is missing, offer the closest one, say how it differs, and never add it without a yes | plan tests |
-| R6 | Never swap across a hard line: medicine, baby food, diet or allergy, avoided items | safety evals |
-| R7 | Understand lists in English, Hindi, Hinglish, Marathi, Bengali, Tamil and Telugu; show questions and screens in English or Hindi first | language cases |
-| R8 | Keep a daily limit on paid checks per user, enforced on the server, and search only for items it has no fresh price for | route tests |
-| R9 | Refuse secrets (OTP, PIN, CVV, card, password) at every text box, before storing, logging or sending | one test per entry point |
-| R10 | Hold every rule on the server; screens and models only suggest | direct API tests |
+## Buying the right thing
 
-Non-goals: automatic payment, medical advice, translating product names on the shop pages.
+| Id | The system must |
+| --- | --- |
+| R6 | Judge every product found as exact, other size, closest, or wrong. Never offer a wrong one |
+| R7 | Add a closest product only after a yes for that item, checked on the server |
+| R8 | Never swap or default across a hard line: medicine, baby food, stated allergy or diet, avoided items |
+| R9 | After filling, compare each cart line with what was approved and report any difference |
+
+## Spending and safety
+
+| Id | The system must |
+| --- | --- |
+| R10 | Count every paid run in one place, before it starts, against a daily limit the family can change. Deleting history does not reset it |
+| R11 | Never retry a paid call that may have started, and stop leftover runs after a crash |
+| R12 | Refuse secrets (OTP, PIN, CVV, card, password, UPI id, Aadhaar) in every text entry before storing or sending. The shop's own login window is the one exception: it passes keys through and keeps nothing |
+| R13 | Enforce R1 to R12 on the server. Screens and models only suggest |
+| R14 | Never pay, and never touch a cart before approval |
+
+## Quality targets
+
+| What | Target |
+| --- | --- |
+| Reading and resolving a 25-item list | under 50 ms, no network |
+| Wrong correction applied silently | 0 in the typo set |
+| Right word as first suggestion | 90% of the typo set |
+| Paid runs for an unclear list | 0 |
+
+Out of scope: automatic payment, medical advice, many servers sharing one data folder.

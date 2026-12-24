@@ -1,62 +1,87 @@
-# Flow and parts
+# Flow and contracts
 
-How a list becomes a filled cart, and which file does what.
-
-## Flow
+## From list to cart
 
 ```mermaid
 flowchart TD
-  A[Text or speech, any supported language] --> B{Secret inside?}
+  A[List: text and answers] --> B{Secret?}
   B -- yes --> B1[Refuse, keep nothing]
-  B -- no --> C[Read list: items, amounts, negation]
-  C --> D[Match to known needs, suggest typo fixes]
-  D --> E[Fill details: said, usual, default]
-  E --> F{Anything important still open?}
-  F -- yes --> G[Ask, one tap each] --> E
-  F -- no --> H{Preflight: area known, limit left, app usable?}
-  H -- no --> H1[Say what is missing, spend nothing]
-  H -- yes --> I[Reuse fresh prices, find what is left]
-  I --> J[[Paid price check]]
-  J --> K[Fit check: exact, other size, closest, wrong product]
-  K --> L[Plan with differences and usual prices]
-  L --> M{Family limits and user approval}
-  M -- no --> N[Nothing added]
-  M -- yes --> O[[Paid cart fill, stops before payment]]
-  O --> P[Order-placed guard, bill check]
+  B -- no --> C[Read] --> D[Resolve]
+  D --> E{All ready?}
+  E -- no --> Q[Questions, free] --> A
+  E -- yes --> F{Place known, budget left?}
+  F -- no --> F1[Say what is missing]
+  F -- yes --> G[Reuse fresh prices]
+  G --> H[[Paid check]] --> I[Judge fit] --> J[Plan]
+  J --> K{Family limits, swaps accepted, approved?}
+  K -- no --> K1[Nothing added]
+  K -- yes --> L[[Paid fill]] --> M[Compare cart with approval]
 ```
 
-Everything above "Paid price check" is free and runs on the server without a model.
+## Modules
+
+Each has one job and hides how it does it. Arrows go one way: server, then flow, then rules. Rules know nothing about the network or files.
+
+| Module | Interface | Knows about |
+| --- | --- | --- |
+| `lib/basket/parse.js` | `parseList(text)` | words, numbers, negation |
+| `lib/needs/catalog.js` | data | needs |
+| `lib/needs/resolve.js` | `resolve(items, { answers, usuals, words, avoid })` | doubt and questions |
+| `lib/needs/fit.js` | `fit(item, productName, pack)` | products. Replaces `classify` |
+| `lib/safety.js` | `hasSecret(text)`, block and order checks | danger signs |
+| `lib/spend.js` | `spend(kind)`, `left()` | the daily count |
+| `lib/tinyfish.js` | paid calls | the only file that can spend; calls `spend` |
+| `lib/basket/jhola.js` | the job | order of steps |
+| `server.js` | routes | who is asking |
+
+## Data
+
+After `parseList`:
+
+```js
+{ id, raw, name, quantity, unit, brand, notBrand: [], pricePoint: null, amountGiven: true, exact: false }
+```
+
+After `resolve`, the same plus:
+
+```js
+{ need: 'milk' | null, spec: { type: 'toned' }, from: { name: 'said', type: 'usual' },
+  sure: 'sure' | 'likely' | 'unsure' | 'unknown', hardLine: false, ask: null }
+```
+
+`ask` replaces today's `question`:
+
+```js
+{ about: 'name' | 'detail' | 'amount' | 'exact', text: 'Did you mean milk?',
+  options: [{ id: 'milk:toned', label: 'Toned' }, { id: 'words', label: 'Search "milok"' }, { id: 'skip', label: 'Leave it out' }] }
+```
+
+`from` is `said`, `usual`, `default` or `answer`. `spec` is saved on the job, used in the search text and in `fit`, and is part of the price reuse check.
+
+## Routes
+
+| Route | In | Out |
+| --- | --- | --- |
+| `POST /api/jhola/parse` | `{ text, answers }` | `{ items, ready, checksLeft }` |
+| `POST /api/jhola` | `{ items, answers, apps, fresh }` | `{ id }`, or 422 `needs_answers` with `items`, 429 `daily_limit`, 409 `busy` |
+| `POST /api/jobs/:id/approve` | adds `acceptedSwaps: [itemId]` | 409 `swap_not_accepted` |
+
+`answers` is `{ [itemId]: optionId }`. The server resolves again from `raw` and the user's edits; `need`, `spec`, `sure` and `from` sent by a client are ignored. Item ids are stable for the same text and position. Chat and "order again" call the same `startBasket`.
+
+## Job states
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Unread
-  Unread --> Unknown: no known need
-  Unread --> Open: need known, detail missing
-  Unread --> Ready: all details known
-  Unknown --> Ready: user confirms the words
-  Unknown --> Open: typo suggestion accepted
-  Open --> Ready: chosen, usual, or any is fine
-  Ready --> Open: user edits the item
-  Ready --> [*]: price check may start
+  [*] --> running
+  running --> awaiting_approval: plan ready
+  awaiting_approval --> running: yes
+  awaiting_approval --> done: no, or 15 minutes
+  running --> done
+  running --> failed
+  running --> cancelled
+  awaiting_approval --> cancelled
+  running --> interrupted: server restarted
+  awaiting_approval --> interrupted: server restarted
 ```
 
-## Parts
-
-| Part | Job | Notes |
-| --- | --- | --- |
-| `lib/needs/catalog.js` | Data: about 40 household needs with names per language, details, choices, look-alikes to reject, closest alternatives | plain data, reviewable by a non-programmer |
-| `lib/needs/resolve.js` | `resolve(items, { usuals, answers })` returns items with `need`, `spec`, `from`, `ask` | pure |
-| `lib/needs/fit.js` | `fit(item, productName, pack)` returns `exact`, `size_variant`, `substitute` with a reason, or `wrong` | shared by server and browser, so it lives in `public/lib/` |
-| `lib/guard/secrets.js` | One secret detector for every text entry point | moved out of the chat |
-| `lib/guard/budget.js` | Daily check limit and preflight | counts app checks, not money guesses |
-| Server gate | `POST /api/jhola`, rerun and chat all call the same `startBasket`; unresolved items answer 422 `needs_answers` with the questions | one door to spending |
-
-An item after resolving:
-
-```json
-{ "name": "milk", "quantity": 1000, "unit": "ml", "need": "milk",
-  "spec": { "type": "toned" }, "from": { "type": "usual" },
-  "ask": null }
-```
-
-An open one has `"ask": { "detail": "type", "text": "Which milk?", "options": [{ "id": "toned", "label": "Toned" }, { "id": "any", "label": "Any is fine" }] }`.
+A finished job never changes. Only the job writes its own state.

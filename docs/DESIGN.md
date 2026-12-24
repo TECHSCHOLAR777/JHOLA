@@ -2,17 +2,19 @@
 
 **Rule: understand first, spend later.** No paid price check starts until every item is specific enough to buy, or the user has said "any is fine".
 
-Status: draft 1, 2026-12-25, under adversarial review. Findings go to `DESIGN-REVIEW.md`.
+Status: backend frozen 2026-12-25 after an [adversarial review](DESIGN-REVIEW.md). The interface comes later and is still a draft.
 
 Read only what your task needs:
 
 | File | Read it when you |
 | --- | --- |
-| [design/requirements.md](design/requirements.md) | need to know what is in or out of scope (R1 to R10) |
-| [design/flow.md](design/flow.md) | change parsing, matching, the spending gate or data shapes |
+| [design/requirements.md](design/requirements.md) | need to know what is in or out of scope (R1 to R14) |
+| [design/understanding.md](design/understanding.md) | change how doubt, typos, details or questions work |
+| [design/flow.md](design/flow.md) | need a module boundary, data shape, route or job state |
 | [design/edge-cases.md](design/edge-cases.md) | write tests, or change how an item is read or matched |
 | [design/interface.md](design/interface.md) | change anything in `public/` |
 | [design/security.md](design/security.md) | add a route, a text box, a model call or an agent run |
+| [design/reliability.md](design/reliability.md) | touch jobs, retries, limits or storage |
 | [design/testing.md](design/testing.md) | plan a step or write evals |
 
 Keep each file on one topic and under about 120 lines. Say a thing once and link to it.
