@@ -1,0 +1,267 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { NEEDS, HARD_LINES, BRAND_FACTS } from '../lib/needs/catalog.js';
+import { resolve, isReady, openQuestions, scoreName, simplify, closeness } from '../lib/needs/resolve.js';
+import { TYPOS, REAL_WORDS } from './fixtures/typos.js';
+
+let n = 0;
+const item = (name, extra = {}) => ({
+  id: `i${++n}`, raw: name, name, quantity: 1, unit: 'pc', brand: null, notBrand: [], pricePoint: null, amountGiven: true, exact: false, ...extra,
+});
+const one = (name, extra, opts) => resolve([item(name, extra)], opts)[0];
+const ids = (i) => i.ask.options.map((o) => o.id);
+const answer = (it, id, opts = {}) => resolve([it], { ...opts, answers: { [it.id]: id } })[0];
+
+test('catalogue has no missing data', () => {
+  const seen = new Set();
+  for (const need of NEEDS) {
+    assert.ok(need.id && !seen.has(need.id), `id ${need.id}`);
+    seen.add(need.id);
+    assert.ok(need.names.en[0], `${need.id} english name`);
+    assert.ok(need.normal.quantity > 0 && need.normal.most >= need.normal.quantity, `${need.id} normal`);
+    assert.ok(['g', 'ml', 'pc'].includes(need.normal.unit), `${need.id} unit`);
+    assert.ok(Array.isArray(need.reject), `${need.id} reject`);
+    if (!need.detail) continue;
+    const { ask, safe, options } = need.detail;
+    assert.ok(ask && options.length > 1, `${need.id} detail`);
+    for (const o of options) assert.ok(o.id && o.label && o.words?.every(Boolean), `${need.id} option ${o.id}`);
+    assert.ok(safe === null || options.some((o) => o.id === safe), `${need.id} safe default`);
+  }
+  for (const g of HARD_LINES) assert.ok(g.id && g.ask && g.words.length, `hard line ${g.id}`);
+  for (const [brand, fact] of Object.entries(BRAND_FACTS)) {
+    assert.ok(NEEDS.find((x) => x.id === fact.need)?.detail.options.some((o) => o.id === fact.spec.type), brand);
+  }
+});
+
+test('no two needs share a simplified spelling', () => {
+  const owner = new Map();
+  for (const need of NEEDS) {
+    for (const name of Object.values(need.names).flat()) {
+      const key = simplify(name);
+      assert.ok(key, `${need.id}: "${name}" simplifies to nothing`);
+      assert.ok(!owner.has(key) || owner.get(key) === need.id, `"${name}": ${owner.get(key)} and ${need.id}`);
+      owner.set(key, need.id);
+    }
+  }
+});
+
+test('sound-alike spellings are sure; swapped letters count once', () => {
+  for (const w of ['doodh', 'dudh', 'dhoodh', 'दूध', 'Milk']) assert.equal(one(w).need, 'milk', w);
+  assert.equal(closeness('mlik', 'milk'), 0.75);
+});
+
+test('milok: asks name and type in one question', () => {
+  const it = item('milok', { quantity: 2 });
+  const [r] = resolve([it]);
+  assert.equal(r.need, null);
+  assert.equal(r.sure, 'likely');
+  assert.equal(r.ask.about, 'name');
+  assert.equal(r.ask.text, 'Did you mean milk?');
+  assert.deepEqual(ids(r), ['milk:toned', 'milk:full_cream', 'milk:any', 'words', 'skip']);
+  const done = answer(it, 'milk:toned');
+  assert.deepEqual([done.need, done.spec, done.from.name, done.from.type, done.ask], ['milk', { type: 'toned' }, 'answer', 'answer', null]);
+  const own = answer(it, 'words');
+  assert.deepEqual([own.need, own.ask, own.name], [null, null, 'milok']);
+  assert.equal(answer(it, 'skip').leftOut, true);
+});
+
+test('remembered words are not asked again', () => {
+  const yes = one('milok', {}, { words: { milok: 'milk' } });
+  assert.equal(yes.need, 'milk');
+  assert.equal(yes.ask.about, 'detail');
+  const no = one('milok', {}, { words: { milok: false } });
+  assert.deepEqual([no.need, no.ask], [null, null]);
+});
+
+test('an answer that was not offered leaves the item open', () => {
+  for (const bad of ['rice', 'milk:soya', 'qty:keep', '', 'milk:tonedx', 'constructor']) {
+    assert.ok(answer(item('milk'), bad).ask, bad);
+  }
+  assert.ok(answer(item('milok'), 'milk').ask, 'bare need was not offered');
+});
+
+test('later questions carry earlier answers', () => {
+  const it = item('milk', { quantity: 50000, unit: 'ml' });
+  const [a] = resolve([it]);
+  assert.equal(a.ask.about, 'amount');
+  const b = answer(it, 'qty:normal');
+  assert.equal(b.ask.about, 'detail');
+  const c = answer(it, b.ask.options[0].id);
+  assert.deepEqual([c.quantity, c.unit, c.spec.type, c.ask], [500, 'ml', 'toned', null]);
+});
+
+test('said, usual, brand fact and safe default', () => {
+  const usuals = [{ need: 'milk', spec: { type: 'full_cream' } }];
+  assert.deepEqual([one('toned milk', {}, { usuals }).from.type, one('toned milk').spec.type], ['said', 'toned']);
+  assert.equal(one('milk', {}, { usuals }).from.type, 'usual');
+  assert.equal(one('sugar').from.type, 'default');
+  assert.equal(one('amul gold', { brand: 'amul' }).spec.type, 'full_cream');
+  assert.equal(one('amul taaza', { brand: 'amul' }).spec.type, 'toned');
+  assert.equal(one('amul gold milk', { brand: 'amul' }).spec.type, 'full_cream');
+  assert.equal(one('amul milk', { brand: 'amul' }).ask.about, 'detail');
+  assert.deepEqual([one('chana dal').need, one('chana dal').spec.type, one('chana').need], ['dal', 'chana', 'chana']);
+  assert.ok(!ids(one('milk', { exact: true })).includes('milk:any'));
+});
+
+test('a product that only contains a need word is not that need', () => {
+  for (const w of ['chocolate milk', 'rice flour', 'milk shake']) assert.equal(one(w).need, null, w);
+});
+
+test('hard lines: no suggestion, no default, no any', () => {
+  for (const name of ['dolo 650', 'crocin', 'paracetmol', 'thyroxine 50 mcg', 'cerelac', 'cerelak', 'baby milk', 'pampers', 'cough syrup', 'dawai']) {
+    const it = item(name);
+    const [r] = resolve([it], { words: { [name]: 'milk' }, usuals: [{ need: 'milk', spec: { type: 'toned' } }] });
+    assert.equal(r.hardLine, true, name);
+    assert.deepEqual([r.need, r.spec, r.ask.about, ids(r)], [null, {}, 'exact', ['words', 'skip']], name);
+    assert.equal(answer(it, 'words').ask, null);
+  }
+});
+
+test('price point, doubtful amount, missing amount', () => {
+  const it = item('aloo', { pricePoint: 20 });
+  const [r] = resolve([it]);
+  assert.equal(r.ask.about, 'amount');
+  const done = answer(it, 'qty:500g');
+  assert.deepEqual([done.quantity, done.unit, done.pricePoint, done.ask], [500, 'g', null, null]);
+  assert.equal(one('eggs', { quantity: 30 }).ask.about, 'amount');
+  const none = one('sugar', { amountGiven: false });
+  assert.deepEqual([none.quantity, none.unit, none.from.amount], [1000, 'g', 'default']);
+});
+
+test('brand clash asks', () => {
+  const it = item('milk', { brand: 'amul', notBrand: ['amul'] });
+  assert.equal(resolve([it])[0].ask.about, 'exact');
+  assert.deepEqual(answer(it, 'brand:keep').notBrand, []);
+  assert.equal(answer(it, 'brand:other').brand, null);
+});
+
+test('avoided items are left out and say why', () => {
+  for (const [name, avoid] of [['doodh', 'milk'], ['peanut butter', 'peanut'], ['aloo', 'potato']]) {
+    const r = one(name, {}, { avoid: [avoid] });
+    assert.equal(r.leftOut, true, name);
+    assert.match(r.note, /family/);
+    assert.equal(r.ask, null);
+  }
+});
+
+test('the same need twice is joined under the first id', () => {
+  const a = item('doodh', { quantity: 500, unit: 'ml' });
+  const b = item('toned milk', { quantity: 1000, unit: 'ml' });
+  const c = item('full cream milk', { quantity: 500, unit: 'ml' });
+  const out = resolve([a, b, c], { usuals: [{ need: 'milk', spec: { type: 'toned' } }] });
+  assert.deepEqual(out.map((i) => [i.id, i.quantity]), [[a.id, 1500], [c.id, 500]]);
+  assert.equal(resolve([item('milk'), item('milk')]).length, 2, 'open items stay apart');
+});
+
+test('open questions: hard lines, name, amount, then type', () => {
+  const out = resolve([item('milk'), item('aloo', { pricePoint: 20 }), item('milok'), item('crocin')]);
+  assert.equal(isReady(out), false);
+  assert.deepEqual(openQuestions(out).map((q) => q.about), ['exact', 'name', 'amount']);
+  assert.equal(openQuestions(out, 9).length, 4);
+  assert.equal(isReady(resolve([item('sugar')])), true);
+});
+
+test('inputs are not changed', () => {
+  const list = [item('milok', { notBrand: ['x'] })];
+  const copy = structuredClone(list);
+  resolve(list, { answers: { [list[0].id]: 'milk:toned' } });
+  assert.deepEqual(list, copy);
+});
+
+test('320 combinations keep the rules', () => {
+  // [name word, detail word] per name level; each column is one detail side.
+  const NAMES = {
+    sure: { said: 'toned milk', usual: 'milk', default: 'sugar', open: 'milk' },
+    likely: { said: 'toned milok', usual: 'milok', default: 'sugr powder', open: 'milok' },
+    unsure: { said: 'toned mlk', usual: 'mlk', default: 'sgar', open: 'mlk' },
+    unknown: { said: 'toned qzxv', usual: 'qzxv', default: 'qzxvb', open: 'qzxvc' },
+  };
+  const AMOUNTS = {
+    said: {}, missing: { amountGiven: false }, price: { pricePoint: 20 }, doubtful: { quantity: 90000, unit: 'g' },
+  };
+  const LIMITS = {
+    none: {}, only: { brand: 'amul' }, not: { notBrand: ['amul'] }, exact: { exact: true }, hard: {},
+  };
+  let count = 0;
+  for (const [level, details] of Object.entries(NAMES)) {
+    for (const [detail, word] of Object.entries(details)) {
+      for (const [amount, a] of Object.entries(AMOUNTS)) {
+        for (const [limit, l] of Object.entries(LIMITS)) {
+          count++;
+          const where = `${level}/${detail}/${amount}/${limit}`;
+          const usuals = detail === 'usual' ? [{ need: 'milk', spec: { type: 'toned' } }] : [];
+          const it = item(limit === 'hard' ? `${word} tablet` : word, { ...a, ...l });
+          let [r] = resolve([it], { usuals });
+          if (limit === 'hard') {
+            assert.deepEqual([r.hardLine, r.need, r.spec, ids(r)], [true, null, {}, ['words', 'skip']], where);
+          } else {
+            if (level !== 'sure') assert.deepEqual([r.need, r.ask?.about], [null, 'name'], where);
+            if (amount === 'price' || amount === 'doubtful') assert.ok(r.ask, where);
+            if (it.exact && r.ask) assert.ok(!ids(r).some((x) => x.endsWith(':any')), where);
+          }
+          // Tapping the first choice always ends, and never leaves a gap behind.
+          let steps = 0;
+          while (r.ask) {
+            assert.ok(++steps <= 5, `${where}: does not finish`);
+            assert.ok(ids(r).some((x) => x.endsWith('skip')), where);
+            assert.ok(!/undefined|null|NaN/.test(JSON.stringify(r.ask)), where);
+            r = answer(it, r.ask.options[0].id, { usuals });
+          }
+          assert.equal(isReady([r]), true, where);
+          assert.equal(r.pricePoint, null, where);
+          const need = NEEDS.find((x) => x.id === r.need);
+          if (need?.detail) assert.ok(r.spec.type, where);
+        }
+      }
+    }
+  }
+  assert.equal(count, 320);
+});
+
+test('typos: right need offered first, never corrected silently', () => {
+  assert.ok(TYPOS.length >= 60);
+  const missed = [];
+  const silent = [];
+  const sounded = []; // same sound as a known spelling: the design says accept these
+  for (const [typed, meant] of TYPOS) {
+    assert.ok(NEEDS.some((x) => x.id === meant), `label ${meant}`);
+    const r = one(typed);
+    const names = Object.values(NEEDS.find((x) => x.id === meant).names).flat();
+    if (r.need === meant && names.some((s) => simplify(s) === simplify(typed))) sounded.push(typed);
+    else if (r.need !== null) silent.push(`${typed} -> ${r.need}`);
+    if (scoreName(typed).candidates[0]?.need !== meant) missed.push(`${typed} (${scoreName(typed).candidates[0]?.need ?? 'nothing'})`);
+  }
+  const rate = (TYPOS.length - missed.length) / TYPOS.length;
+  console.log(`typos ${TYPOS.length}: first suggestion right ${(rate * 100).toFixed(1)}%, silent corrections ${silent.length}`);
+  console.log(`missed: ${missed.join(', ')}`);
+  console.log(`accepted as same-sounding, without asking: ${sounded.length} (${sounded.join(', ')})`);
+  if (silent.length) console.log(`silent: ${silent.join(', ')}`);
+  assert.equal(silent.length, 0, silent.join(', '));
+  // Pinned: widening the sound rules must not quietly swallow more slips.
+  assert.deepEqual(sounded, ['haldee powder', 'nimboo', 'panir']);
+  assert.ok(rate >= 0.9, `rate ${rate}`);
+});
+
+test('real words are not turned into something else', () => {
+  assert.ok(REAL_WORDS.length >= 40);
+  const wrong = [];
+  for (const w of REAL_WORDS) {
+    const r = one(w);
+    const own = NEEDS.find((x) => x.id === r.need);
+    const kept = r.need ? Object.values(own.names).flat().some((s) => simplify(s) === simplify(w)) : r.sure === 'unknown';
+    if (!kept) wrong.push(`${w} -> ${r.need ?? scoreName(w).candidates[0]?.need}`);
+  }
+  console.log(`real words ${REAL_WORDS.length}: changed or "did you mean" ${wrong.length} ${wrong.join(', ')}`);
+  assert.deepEqual(wrong, []);
+});
+
+test('25 items resolve in under 50 ms', () => {
+  const list = Array.from({ length: 25 }, (_, i) => item(TYPOS[i * 2][0]));
+  // Best of five: the other test files run at the same time and steal the CPU.
+  const ms = Math.min(...Array.from({ length: 5 }, () => {
+    const t = performance.now();
+    resolve(list);
+    return performance.now() - t;
+  }));
+  assert.ok(ms < 50, `${ms} ms`);
+});
