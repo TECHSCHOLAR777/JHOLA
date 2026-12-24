@@ -14,7 +14,7 @@ Measured numbers only. Last updated 2026-12-25. Targets are marked as targets.
 
 | Measure | Result |
 | --- | --- |
-| Automated tests | 324 pass, up from 21 at the start of this work |
+| Automated tests | 342 pass, up from 21 at the start of this work |
 | Known package security problems | 0 (`npm audit`) |
 | CI | Node 22 and 24 on every push |
 
@@ -103,6 +103,17 @@ Pairs such as "salt" and "Salt Lamp", new each round.
 | How it judges | Word list | Longer word list | One rule: explain every word after the item's name, or be unsure |
 | Wrong product accepted | **4 of 40** | **7 of 40** | **0 of 32** |
 | Right product that needs a yes | 0 | 1 | 4 |
+
+Later the same day, on two new sets. "First" is the score before any tuning on that set.
+
+| New set | First | Now |
+| --- | --- | --- |
+| Builder's 40 pairs: judged right | 30 | 38 |
+| Builder's 40 pairs: wrong product accepted silently | **5** | 0 |
+| Reviewer's 36 pairs: wrong product accepted silently | **2**: coriander seeds for leaves, garlic butter for butter | 0 |
+| Builder's 30 lists: read as expected | 18 | 27 |
+
+Expect the "First" column, not "Now", on words nobody has tried.
 
 The longer list did worse on new names. The general rule did better, at the cost of a few more taps.
 
