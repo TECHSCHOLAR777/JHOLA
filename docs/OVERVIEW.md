@@ -49,7 +49,9 @@ Only the steps with double sides cost money. They use TinyFish web agents.
 | Right product, no swap without a yes | Built and tested |
 | One gate for every start | Built and tested |
 | Official shop connections | Built, tested on pretend shops. Needs one real sign-in |
-| Best split across carts, discounts, card offers | Designed, under review. Today's simpler solver misses the best plan in 14% of test baskets |
+| Best split across carts | Built and in the app. Exact on made-up baskets, no real bill yet |
+| Address check, keep or replace the cart, is it worth it | Built and tested in the demo |
+| Discounts and card offers | Design frozen, bill sums built. Reading offers comes next |
 | New screens, more languages | Designed, steps 5 and 6 |
 
 ## Read next

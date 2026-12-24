@@ -117,16 +117,16 @@ Expect the "First" column, not "Now", on words nobody has tried.
 
 The longer list did worse on new names. The general rule did better, at the cost of a few more taps.
 
-### Cheapest plan
+### Before the exact solver
 
-Today's solver against trying every split, 2,100 made-up baskets of 4 to 9 items with our fee table and no discounts.
+The solver we replaced on 2026-12-25, against trying every split, 2,100 made-up baskets of 4 to 9 items with our fee table and no discounts.
 
 | Measure | Result |
 | --- | --- |
 | Missed the best plan | **296 (14%)** |
 | Extra cost when missed | ₹7 on average, ₹32 at worst |
 
-The new design is in [optimiser](design/optimiser.md). These are made-up baskets, so they show the solver is improvable, not what a family would save.
+This is why we built the [exact one](design/optimiser.md). Made-up baskets: they say nothing about what a family would save.
 
 ## Real
 
