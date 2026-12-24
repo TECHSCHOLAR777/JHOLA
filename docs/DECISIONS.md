@@ -7,3 +7,4 @@ Outcome of a backend, frontend and product review. Details and bug list: `DIAGNO
 3. **Fix money and trust first.** Auth on every route, single active job, real cancel, approval timeout, server-side order-placed guard, fee-learning and multipack bugs, no positional result mapping.
 4. **Frontend: Preact + htm, vendored, no build step.** Fixes the full re-render on every SSE event and makes escaping structural. Keep the current theme tokens; fix contrast.
 5. **Measure before growing.** Track per basket: success, minutes, TinyFish cost, rupees saved. Widen access only if savings beat cost.
+6. **AIML first, LLM second (2026-12-25).** Fixed questions (greetings, help, "please pay for me") get reviewed AIML answers: free, instant and the same every time. Only open requests reach the LLM. The assistant has no approve, pay or login tool, and code refuses a paid price check until the user has seen the list and replied.

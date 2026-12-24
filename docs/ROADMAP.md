@@ -2,16 +2,28 @@
 
 Ideas from the original pitch (`docs/PROJECT.md`), the 14-Oct design spec (`docs/SPEC-2026-10-14.md`, recovered from branch `local-master-backup-14-oct`) and `DIAGNOSIS.md`, checked against the code on 2026-11-15.
 
-## In progress (wave 1)
+## Done (wave 1, merged 2026-12-25)
 
-| Work | Branch |
-| --- | --- |
-| BYOK key sessions with per-user isolation, single active job, cancel, approval timeout, PII and login-window leaks, safe errors | `backend-hardening` |
-| Fee learning, multipacks, parser decimals and fractions, no positional mapping, per-app failure isolation, server-side order-placed guard, list chunking | `basket-engine` |
-| Preact + htm frontend, Basket / Orders / Family, plan cards with sticky Approve, login screen, a11y and contrast | `frontend-rewrite` |
-| Free hosting comparison, Dockerfile, deploy guide | `free-deploy` |
+Key sessions and per-user isolation, cancel and approval timeout, basket engine fixes, server-side order-placed guard, Preact frontend, Docker deploy files, CI.
 
-## Planned, not built (wave 2)
+## Now (wave 2): the assistant
+
+Goal: an agent a reviewer can run, question and measure. Requirements come from the internship listing (LLM planning and tools, AIML patterns, ambiguous and unexpected inputs, safety review, reproducible docs).
+
+| # | Work | Done when |
+| --- | --- | --- |
+| 1 | Parser asks instead of guessing on unclear lines | negation, Hindi script, missing commas and huge quantities have tests |
+| 2 | Safety guards without false or missed alarms | each known failure has a test |
+| 3 | LLM tool loop with conversation state | scripted-model tests cover refusals, loop limit and model failure |
+| 4 | AIML layer in front of the LLM for greetings, help and payment refusals | fixed answers use no LLM call and work with no key |
+| 5 | Demo mode with recorded prices | full flow runs with no key, no login, no cost, and is labelled as demo |
+| 6 | Chat routes and screen | list, question, answer, price check, plan work in the browser |
+| 7 | Eval suite: 20 to 50 tasks, several trials each | graded on final state, reports pass rate and all-trials-pass rate, results committed only from real runs |
+| 8 | README, architecture and failure log | a new person can set up and reproduce the results |
+
+Rules for this wave: one scope per change, a failing test before each fix, no dependency without a clear need, money and approval rules enforced in code and never only in a prompt.
+
+## Planned, not built (wave 3)
 
 1. **Fee notes on the plan.** Spec: "Zepto alone would add a ₹35 small-cart fee." The optimiser knows this but never says it.
 2. **Price watch with Monitor.** Watchlist of regular products. Search finds each public product page, Fetch confirms name and pack, Monitor checks daily (`CRON_TZ=Asia/Kolkata`) and alerts on a drop. Built once in `c0f1626` (`lib/chores/watch.js`), removed in `24e5798`.
@@ -25,7 +37,6 @@ Ideas from the original pitch (`docs/PROJECT.md`), the 14-Oct design spec (`docs
 
 ## Later
 
-- LLM fallback for list lines the rule parser can't read.
 - Hindi UI and voice input (`hi-IN`).
 - Own Indian residential proxy (`proxy_config.type: "custom"`) if the TinyFish India pool gets blocked.
 - More apps (BigBasket, JioMart, Flipkart Minutes); the optimiser grows to 2^n subsets.
