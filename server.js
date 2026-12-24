@@ -22,6 +22,12 @@ if (isMain && fs.existsSync('.env')) {
 if (isMain && process.env.JHOLA_DEMO === '1') process.env.JHOLA_DATA_DIR = path.join(process.env.JHOLA_DATA_DIR || 'data', 'demo');
 
 const { readJSON, writeJSON, shotsDir } = await import('./lib/store.js');
+const { demoDeps, demoAccounts, demoHistory } = await import('./lib/demo.js');
+// First demo start: sample past baskets, before lib/jobs.js reads the file.
+if (isMain && process.env.JHOLA_DEMO === '1' && !readJSON('jobs.json', null)) {
+  writeJSON('jobs.json', await demoHistory());
+  writeJSON('profile.json', { pincode: '110085', ...readJSON('profile.json', {}) });
+}
 const jobs = await import('./lib/jobs.js');
 const tf = await import('./lib/tinyfish.js');
 const { createAuth, createLimiter, originCheck } = await import('./lib/auth.js');
@@ -32,11 +38,12 @@ const { isSensitiveField } = await import('./lib/safety.js');
 const { order } = await import('./lib/chores/order.js');
 const { parseOrder } = await import('./lib/orderParse.js');
 const { ORDER_STORES, STORE_NAMES } = await import('./lib/stores.js');
-const { jhola, knownFees } = await import('./lib/basket/jhola.js');
+const { jhola, knownFees, cleanItems } = await import('./lib/basket/jhola.js');
+const { checkPlan, cleanLimits } = await import('./lib/limits.js');
+const { usuals, usualPrice, savings, freshOffers } = await import('./lib/household.js');
 const { parseList } = await import('./lib/basket/parse.js');
 const accounts = await import('./lib/accounts.js');
 const { APPS, APP_NAMES } = await import('./public/lib/basket.js');
-const { demoDeps, demoAccounts } = await import('./lib/demo.js');
 const { converse, hasSecret } = await import('./lib/assistant/converse.js');
 const { makeTools } = await import('./lib/assistant/tools.js');
 const { assistantReady, callModel } = await import('./lib/assistant/model.js');
@@ -184,14 +191,19 @@ export function createApp(env = process.env, opts = {}) {
   const profile = () => readJSON('profile.json', {});
 
   // Personal data (profile, settings) reaches the chore by closure, never the stored job.
-  function startChore(type, input) {
+  // fresh: check prices again even if this user saw them a few minutes ago.
+  function startChore(type, input, { fresh = false } = {}) {
     if (demo && type !== 'jhola') throw exposed(403, 'demo', DEMO_BLOCKED);
     const chore = CHORES[type];
     const run = demo ? (ctx, i) => chore.run(ctx, i, demoDeps) : chore.run;
     let secret = null;
     if (type === 'form_fill') secret = { profile: profile() };
     if (type === 'order') secret = { profile: profile(), settings: publicSettings() };
-    if (type === 'jhola') secret = { pincode: profile().pincode || '' };
+    if (type === 'jhola') {
+      const pincode = String(profile().pincode || '').replace(/\D/g, '').slice(0, 6);
+      input = { ...input, items: cleanItems(input.items), pincode }; // same item ids the chore will use
+      secret = { reuse: fresh ? {} : freshOffers(jobs.listJobs(), input.items, input.apps, { now: Date.now(), pincode }) };
+    }
     const job = jobs.runChore(type, input, chore.title(input), run, secret);
     return { id: job.id };
   }
@@ -233,7 +245,7 @@ export function createApp(env = process.env, opts = {}) {
     const { items, apps } = cleanBasket(req.body.items, req.body.apps);
     if (!items.length) return bad(res, 'Add at least one item.');
     if (!apps.length) return bad(res, 'Pick at least one app.');
-    res.json(startChore('jhola', { items, apps }));
+    res.json(startChore('jhola', { items, apps }, { fresh: req.body.fresh === true }));
   }));
   app.get('/api/jhola/fees', (_req, res) => res.json(knownFees(demo ? demoDeps : undefined)));
 
@@ -324,6 +336,7 @@ export function createApp(env = process.env, opts = {}) {
       defaultApps: Array.isArray(s.defaultApps) && s.defaultApps.length ? s.defaultApps : APPS,
       textSize: TEXT_SIZES.includes(s.textSize) ? s.textSize : 'normal',
       feeOverrides: s.feeOverrides && typeof s.feeOverrides === 'object' ? s.feeOverrides : {},
+      limits: cleanLimits(s.limits),
       hasPin: !!s.pinHash,
       demo,
     };
@@ -378,6 +391,7 @@ export function createApp(env = process.env, opts = {}) {
       defaultApps: Array.isArray(b.defaultApps) ? APPS.filter((a) => b.defaultApps.includes(a)) : cur.defaultApps,
       textSize: TEXT_SIZES.includes(b.textSize) ? b.textSize : cur.textSize,
       feeOverrides: b.feeOverrides && typeof b.feeOverrides === 'object' ? cleanFees(b.feeOverrides) : cur.feeOverrides,
+      limits: b.limits && typeof b.limits === 'object' ? cleanLimits(b.limits, cur.limits) : cur.limits,
     };
     if (b.newPin && /^\d{4,6}$/.test(String(b.newPin))) Object.assign(next, hashPin(String(b.newPin)));
     if (b.clearPin) { delete next.pinHash; delete next.pinSalt; }
@@ -410,9 +424,25 @@ export function createApp(env = process.env, opts = {}) {
     const ping = setInterval(() => res.write(': ping\n\n'), 15000);
     req.on('close', () => { off(); clearInterval(ping); });
   });
+  // Family limits, on the server's offers and the fees the plan screen shows
+  // (the job's, with the caretaker's saved overrides). The PIN allows one approval.
+  function withinLimits(req, res, job, data) {
+    if (job?.status !== 'awaiting_approval' || job.approval?.kind !== 'basket_plan') return true;
+    const { items, offers, apps, fees } = job.approval;
+    const { limits, feeOverrides } = publicSettings();
+    const shown = Object.fromEntries(apps.map((a) => [a, { ...fees[a], ...feeOverrides[a] }]));
+    const hit = checkPlan({ plan: data.plan, offers, fees: shown, apps, limits, items });
+    if (!hit) return true;
+    const cur = readJSON('settings.json', {});
+    if (cur.pinHash && req.body.pin) return pinGate(req, res, cur);
+    res.status(403).json({ error: hit.message, code: hit.code });
+    return false;
+  }
   app.post('/api/jobs/:id/approve', (req, res) => {
     const data = req.body.data && typeof req.body.data === 'object' ? req.body.data : {};
-    const ok = !!ownJob(req) && jobs.answerApproval(req.params.id, !!req.body.approved, data);
+    const job = ownJob(req);
+    if (req.body.approved && !withinLimits(req, res, job, data)) return;
+    const ok = !!job && jobs.answerApproval(req.params.id, !!req.body.approved, data);
     res.status(ok ? 200 : 409).json(ok ? { ok } : { ok, error: 'Nothing is waiting for an answer.', code: 'no_approval' });
   });
   app.post('/api/jobs/:id/cancel', wrap(async (req, res) => {
@@ -426,6 +456,27 @@ export function createApp(env = process.env, opts = {}) {
     const { profile: _p, settings: _s, ...input } = job.input || {};
     res.json(startChore(job.type, input));
   }));
+  app.get('/api/jobs/:id/usual-prices', (req, res) => {
+    const job = ownJob(req);
+    if (!job) return notFound(res);
+    const prices = {};
+    if (job.status === 'awaiting_approval' && job.approval?.kind === 'basket_plan') {
+      const history = jobs.listJobs(req.uid);
+      const now = Date.now();
+      for (const byApp of Object.values(job.approval.offers)) {
+        for (const o of Object.values(byApp).flat()) {
+          const price = usualPrice(history, o, now, { excludeJobId: job.id });
+          if (price != null) prices[`${o.app}|${o.productName}|${o.packLabel || ''}`] = price;
+        }
+      }
+    }
+    res.json({ prices });
+  });
+  app.get('/api/household', (req, res) => {
+    const history = jobs.listJobs(req.uid);
+    const now = Date.now();
+    res.json({ usuals: usuals(history, now), savings: savings(history, now) });
+  });
   app.delete('/api/jobs/:id', wrap(async (req, res) => res.json({ ok: !!ownJob(req) && await jobs.deleteJob(req.params.id) })));
 
   // ---- profile (used only by Form Fill, stored locally) ----

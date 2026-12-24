@@ -98,3 +98,15 @@ test('demo accounts are connected for all three apps', () => {
   assert.deepEqual(Object.keys(a), ['blinkit', 'zepto', 'instamart']);
   assert.ok(Object.values(a).every((x) => x.connectedAt && x.expired === false));
 });
+
+test('sample history gives usuals, a saving and usual prices', async () => {
+  const { demoHistory } = await import('../lib/demo.js');
+  const { usuals, savings, usualPrice } = await import('../lib/household.js');
+  const now = Date.UTC(2026, 11, 25, 6);
+  const past = await demoHistory(now);
+  assert.ok(past.every((j) => j.result.status === 'done'));
+  const milk = usuals(past, now).find((u) => u.name === 'milk');
+  assert.deepEqual([milk.times, milk.everyDays, milk.due], [4, 7, true]);
+  assert.ok(savings(past, now).saved > 0);
+  assert.ok(usualPrice(past, { app: 'zepto', productName: 'Amul Taaza Toned Milk', packLabel: '500 ml' }, now) < 28);
+});
