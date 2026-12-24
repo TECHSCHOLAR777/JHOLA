@@ -36,7 +36,7 @@ Only the steps with double sides cost money. They use TinyFish web agents.
 | Reading and questions | Plain rules, no model | Free, instant, same answer every time |
 | Conversation | Fixed AIML answers, then a tool loop with Claude or a rule planner | Works without a model key; the model gets only three safe tools |
 | Prices and carts | Web agents with a fixed answer format | The apps have no public API |
-| Cheapest basket | Exact search over all 7 app combinations, with fees | Small enough to solve exactly, so no guessing |
+| Cheapest basket | Agents read prices, fees and offers. A solver splits the list between carts | Models read a changing world well and do sums badly. Code does the sums |
 | Server | Node, Express, JSON files, one process | Fits a household; storage sits behind one module |
 
 ## Status
@@ -46,7 +46,9 @@ Only the steps with double sides cost money. They use TinyFish web agents.
 | List, prices, plan, approval, cart fill, order alarm | Built |
 | Chat, usuals, family limits, price reuse, voice, demo mode | Built |
 | Better reading, typo confidence, daily spending limit | Built and tested; questions reach the screens in steps 3 and 5 |
-| No swap without a yes, one gate for every start | Being built, steps 2 and 3 |
+| Right product, no swap without a yes | Built and tested |
+| One gate for every start | Next, step 3 |
+| Best split across carts, discounts, card offers | Designed, under review. Today's simpler solver misses the best plan in 14% of test baskets |
 | New screens, more languages | Designed, steps 5 and 6 |
 
 ## Read next

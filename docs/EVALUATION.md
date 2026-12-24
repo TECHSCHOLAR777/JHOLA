@@ -14,7 +14,7 @@ Measured numbers only. Last updated 2026-12-25. Targets are marked as targets.
 
 | Measure | Result |
 | --- | --- |
-| Automated tests | 236 pass, up from 21 at the start of this work |
+| Automated tests | 254 pass, up from 21 at the start of this work |
 | Known package security problems | 0 (`npm audit`) |
 | CI | Node 22 and 24 on every push |
 
@@ -46,12 +46,14 @@ The fairer test. 35 lists written after the code by the reviewing agent, not the
 
 Round 2 tested reading and questions together, on 50 other lists, after step 1 was built.
 
-| | Round 2 |
-| --- | --- |
-| Silent mistakes | **0 of 50** |
-| Questions nobody needed | **12 of 50**, such as "I do not know Lays" |
+| | Round 2 | Round 3, 50 more lists |
+| --- | --- | --- |
+| Silent mistakes | **0 of 50** | **1 of 50**: "3 darjan ande" became 30 eggs |
+| Questions nobody needed | **12 of 50** | **11 of 50** |
 
 A question costs a tap, a silent mistake costs money, so the first number comes first. But an app that nags gets dropped, so the second is a defect too.
+
+Between rounds the builder brought needless questions to 0 of 42 **on lists they wrote themselves**. On new lists it hardly moved. Adding names one by one does not generalise, so the rule itself is now changing.
 
 A used input joins the test set, so each round needs new ones.
 
@@ -64,6 +66,21 @@ A used input joins the test set, so each round needs new ones.
 | Real words changed, 70 words | 0 | 0 |
 
 The builder wrote these slips, so treat them as a check, not a forecast. Spellings that sound the same, like "panir", are accepted without asking.
+
+### Right product
+
+40 new pairs, such as "tomato" and ketchup: 34 judged as wanted. **4 wrong products were accepted**, such as Kinder Joy for eggs. Being fixed.
+
+### Cheapest plan
+
+Today's solver against trying every split, 2,100 made-up baskets of 4 to 9 items with our fee table and no discounts.
+
+| Measure | Result |
+| --- | --- |
+| Missed the best plan | **296 (14%)** |
+| Extra cost when missed | ₹7 on average, ₹32 at worst |
+
+The new design is in [optimiser](design/optimiser.md). These are made-up baskets, so they show the solver is improvable, not what a family would save.
 
 ## Real
 

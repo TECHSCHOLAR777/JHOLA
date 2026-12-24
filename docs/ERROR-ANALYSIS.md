@@ -19,8 +19,8 @@ What went wrong, why, and what now stops it.. Every "fixed" row has a test.
 
 | Case | What happened | Cause | Now |
 | --- | --- | --- | --- |
-| "milk" and Dairy Milk chocolate | Counted as exact | Shared words | Step 2 |
-| Bengali "sugar" and a detergent | Counted as exact | Letters it could not read were dropped, so nothing was left to disagree | Step 2 |
+| "milk" and Dairy Milk chocolate | Counted as exact | Shared words | Fixed |
+| Bengali "sugar" and a detergent | Counted as exact | Letters it could not read were dropped, so nothing was left to disagree | Fixed |
 | "maggi 4" and a pack of 4 | Bought 4 packs | Pack count ignored | Fixed |
 
 **Lesson:** "nothing to compare" must mean no, not yes.
@@ -32,7 +32,7 @@ What went wrong, why, and what now stops it.. Every "fixed" row has a test.
 | A CVV typed in chat | Could reach the model | No check before sending | Fixed in chat; other boxes in step 4 |
 | `order_placed: "true"` as text | Order alarm stayed silent | Only the value `true` was checked | Fixed |
 | "No order was placed" | False alarm | Matched the words, not the meaning | Fixed |
-| A substitute nobody accepted | Server allowed it | The rule was only on the screen | Step 2 |
+| A substitute nobody accepted | Server allowed it | The rule was only on the screen | Fixed |
 
 **Lesson:** a rule that lives only on the screen is not a rule.
 
@@ -50,4 +50,5 @@ What went wrong, why, and what now stops it.. Every "fixed" row has a test.
 
 - **A test that failed by the clock.** It looked for "25" anywhere in saved data, which includes the time. For about 100 seconds at a time it failed, and turned CI red twice. We froze the clock at that moment, saw the old test fail, and fixed it.
 - **A design that looked finished.** An independent review of the first draft gave 23 findings, 5 of them blockers. See the [review](DESIGN-REVIEW.md).
+- **A claim we had to take back.** Our overview said the cheapest basket was found exactly. Trying every split showed it missed the best in 14% of baskets. We corrected the text and are replacing the solver.
 - **A perfect score that proved little.** Evals said 35 of 35 while new inputs still broke the reader. That is why new inputs are reported apart. See [evaluation](EVALUATION.md).
