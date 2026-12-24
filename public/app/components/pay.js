@@ -8,7 +8,14 @@ const NOT_FILLED = {
   logged_out: ['🔑', 'logged you out', 'Ask your family to log in again on the Family page.'],
   not_connected: ['🔑', 'is not connected', 'Ask your family to connect it on the Family page.'],
   error: ['⚠️', 'cart could not be filled', 'Open the app and check the cart before paying.'],
+  wrong_address: ['📍', 'shows a different delivery address', 'Open the app and change the address before you pay.'],
 };
+
+// What was in the cart before Jhola touched it, and what happened to it.
+function Before({ cart }) {
+  if (!cart.existing?.length) return null;
+  return html`<p class="muted">${cart.choice === 'replace' ? 'Removed from your cart' : 'Already in your cart'}: ${cart.existing.map((x) => `${x.name} × ${x.qty}`).join(', ')}.${cart.includesExisting ? ' The total includes these.' : ''}</p>`;
+}
 
 export function Carts({ job }) {
   const demo = useStore().settings?.demo === true;
@@ -35,6 +42,7 @@ export function Carts({ job }) {
           <h2>${name}</h2>
           <p class="state warn"><span aria-hidden="true">${icon}</span> ${name} ${what}.</p>
           <p>${next}</p>
+          <${Before} cart=${c} />
           ${/logged_out|not_connected/.test(c.state) && html`<a class="btn" href="#/family">Open Family</a>`}
         </div>`;
       }
@@ -48,7 +56,8 @@ export function Carts({ job }) {
         <div class="app-card-head"><h2>${name}</h2><span class="price">${rs(c.actual ?? c.planned)}</span></div>
         ${changed && html`<div class="note warn" role="status"><span aria-hidden="true">⚠️</span>
           <span>The price changed. I planned ${rs(ch?.planned ?? c.planned)}, the cart says ${rs(ch?.actual ?? c.actual)}${diff ? ` (${diff > 0 ? `${rs(diff)} more` : `${rs(-diff)} less`})` : ''}. Check it before you pay.</span></div>`}
-        ${k.removed_existing && html`<p class="muted">I removed things that were already in this cart.</p>`}
+        <${Before} cart=${c} />
+        ${c.addressUnchecked && html`<p class="note warn"><span aria-hidden="true">📍</span><span>I could not check the address on this cart. Look at it before you pay.</span></p>`}
         <ul class="lines">${(k.lines || []).map((l, i) => html`<li key=${i}>
           <div class="line-main"><span>${l.name}</span><span class="muted">${l.qty > 1 ? `${l.qty} × ` : ''}${l.pack || ''}</span></div>
           <span class="line-price">${rs(whole || !(l.qty > 1) ? l.price : l.price * l.qty)}</span></li>`)}</ul>

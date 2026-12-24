@@ -41,9 +41,10 @@ const { parseOrder } = await import('./lib/orderParse.js');
 const { ORDER_STORES, STORE_NAMES } = await import('./lib/stores.js');
 const { readList, rememberedWords } = await import('./lib/basket/read.js');
 const { isReady, openQuestions } = await import('./lib/needs/resolve.js');
-const { jhola, knownFees, cleanItems, unacceptedSwaps } = await import('./lib/basket/jhola.js');
+const { jhola, knownFees, cleanItems, unacceptedSwaps, linesFromPlan } = await import('./lib/basket/jhola.js');
 const { checkPlan, cleanLimits } = await import('./lib/limits.js');
-const { usuals, usualPrice, savings, freshOffers } = await import('./lib/household.js');
+const { usuals, usualPrice, savings, freshOffers, typicalWorth } = await import('./lib/household.js');
+const { addressProblem, addressYes } = await import('./public/lib/checks.js');
 const accounts = await import('./lib/accounts.js');
 const { APPS, APP_NAMES } = await import('./public/lib/basket.js');
 const { converse, hasSecret } = await import('./lib/assistant/converse.js');
@@ -509,10 +510,20 @@ export function createApp(env = process.env, opts = {}) {
     res.status(409).json({ error: `Please check ${names.join(', ')} first. It is not what you asked for.`, code: 'swap_not_accepted', items: names });
     return false;
   }
+  // The goods go to the address each app holds: unclear or unread ones need their own yes.
+  function addressAccepted(req, res, job, data) {
+    if (job?.status !== 'awaiting_approval' || job.approval?.kind !== 'basket_plan') return true;
+    const { approvalId, addresses, pincode, offers, apps } = job.approval;
+    const used = Object.keys(linesFromPlan(data.plan, offers, apps));
+    const problem = addressProblem(addresses, used, pincode);
+    if (!problem || (approvalId && data.addressYes === addressYes(approvalId, used))) return true;
+    res.status(409).json({ error: problem.message, code: 'address_not_confirmed' });
+    return false;
+  }
   app.post('/api/jobs/:id/approve', (req, res) => {
     const data = req.body.data && typeof req.body.data === 'object' ? req.body.data : {};
     const job = ownJob(req);
-    if (req.body.approved && !(swapsAccepted(req, res, job, data) && withinLimits(req, res, job, data))) return;
+    if (req.body.approved && !(swapsAccepted(req, res, job, data) && addressAccepted(req, res, job, data) && withinLimits(req, res, job, data))) return;
     const ok = !!job && jobs.answerApproval(req.params.id, !!req.body.approved, data);
     res.status(ok ? 200 : 409).json(ok ? { ok } : { ok, error: 'Nothing is waiting for an answer.', code: 'no_approval' });
   });
@@ -549,7 +560,9 @@ export function createApp(env = process.env, opts = {}) {
   app.get('/api/household', (req, res) => {
     const history = jobs.listJobs(req.uid);
     const now = Date.now();
-    res.json({ usuals: usuals(history, now), savings: savings(history, now) });
+    const typical = typicalWorth(history, now);
+    // Only worth saying when checking usually costs more than it saves.
+    res.json({ usuals: usuals(history, now), savings: savings(history, now), notWorth: typical && typical.saving < typical.cost ? typical : null });
   });
   app.delete('/api/jobs/:id', wrap(async (req, res) => res.json({ ok: !!ownJob(req) && await jobs.deleteJob(req.params.id) })));
 

@@ -28,7 +28,7 @@ const line = (itemId, productName, extra = {}) => ({ itemId, app: 'zepto', produ
 async function waiting() {
   const seen = {};
   const job = jobs.runChore('jhola', {}, 't', async (ctx) => {
-    seen.answer = await ctx.askApproval({ kind: 'basket_plan', items: ITEMS, offers: OFFERS, fees: { zepto: {} }, apps: ['zepto'] });
+    seen.answer = await ctx.askApproval({ kind: 'basket_plan', items: ITEMS, offers: OFFERS, fees: { zepto: {} }, apps: ['zepto'], addresses: { zepto: 'Sector 7, Rohini' } });
     return { status: 'done' };
   });
   await new Promise((r) => setImmediate(r));

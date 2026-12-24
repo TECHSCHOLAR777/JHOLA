@@ -18,6 +18,7 @@ export function Home() {
   const [submitting, setSubmitting] = useState(false);
   const [err, setErr] = useState('');
   const household = useHousehold();
+  const notWorth = household?.notWorth;
   const ctrl = useRef(null);
   const seq = useRef(0);
   const timer = useRef(null);
@@ -178,6 +179,7 @@ export function Home() {
         </fieldset>
       </details>
 
+      ${notWorth && html`<p class="note">Lately, checking prices has cost about ₹${notWorth.cost} and saved about ₹${notWorth.saving}. You can still check.</p>`}
       <${ErrorNote} msg=${err} />
       <button class="btn primary big wide" type="submit" disabled=${submitting || pending || asking || !draft.text.trim()}
         aria-describedby=${asking ? 'ask-hint' : undefined}>

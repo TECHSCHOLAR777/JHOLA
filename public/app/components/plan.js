@@ -1,6 +1,7 @@
 // Plan screen: "Pay ₹X · saves ₹Y", odd items first, one card per app, sticky "Fill my carts".
 import { html, useEffect, useMemo, useState } from '../h.js';
 import { optimise } from '/lib/basket.js';
+import { addressProblem, addressYes, checkingRupees, worthLine } from '/lib/checks.js';
 import { api, post } from '../api.js';
 import { useStore, answerJob, confirm, setDraft, toast, rememberJob, watchJob, loadJobList } from '../state.js';
 import { navigate } from '../router.js';
@@ -25,6 +26,8 @@ export function Plan({ job }) {
   const [swapping, setSwapping] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [cart, setCart] = useState('keep');
+  const [yesHere, setYesHere] = useState('');
 
   const r = useMemo(() => optimise({ items: a.items, offers: a.offers, fees: baseFees, apps: a.apps, choice, pinned, dropped, onlyApps }),
     [a, baseFees, choice, pinned, dropped, onlyApps]);
@@ -97,12 +100,17 @@ export function Plan({ job }) {
   const oddIds = new Set(odd.map((i) => i.id));
   const notConnected = p.apps.filter((x) => { const acc = (accounts || []).find((y) => y.app === x); return accounts && (!acc?.connected || acc.expired); });
 
+  // A yes to the address holds only for these apps: moving an item to another app asks again.
+  const where = addressProblem(a.addresses, p.apps, a.pincode);
+  const yes = addressYes(a.approvalId, p.apps);
+  const needsYes = !!where && yesHere !== yes;
+
   async function approve() {
     const names = joinNames(p.apps.map(appName));
     const ok = await confirm({
       title: 'Fill my carts?',
       body: html`<p>I will put ${plural(p.lines.length, 'item')} in your ${names} cart${p.apps.length > 1 ? 's' : ''}. You will pay about <b>${rs(p.total)}</b>.</p>
-        <p class="note warn"><span aria-hidden="true">⚠️</span><span>Anything already in your ${names} cart will be <b>removed first</b>.</span></p>
+        <p class="note warn"><span aria-hidden="true">⚠️</span><span>${cart === 'replace' ? html`Anything already in your ${names} cart will be <b>removed first</b>.` : html`What is already in your ${names} cart will <b>stay</b>, so the bill may be higher.`}</span></p>
         ${odd.length > 0 && html`<p>${plural(odd.length, 'item is', 'items are')} different from what you asked. I will buy ${odd.length === 1 ? 'it' : 'them'} as shown.</p>`}
         <p class="muted">I stop at the cart. I never press Pay. You pay in the app.</p>`,
       yes: 'Yes, fill my carts', no: 'Go back',
@@ -113,7 +121,7 @@ export function Plan({ job }) {
     setPin('');
     const plan = { apps: p.apps, total: p.total, lines: p.lines.map((l) => ({ itemId: l.itemId, app: l.app, productName: l.offer.productName, packLabel: l.offer.packLabel, packs: l.packs })) };
     const acceptedSwaps = p.lines.filter((l) => l.offer.matchKind === 'substitute' && said(l)).map((l) => l.itemId);
-    try { await answerJob(job.id, true, { plan, fees: baseFees, acceptedSwaps }, once); } catch (e) {
+    try { await answerJob(job.id, true, { plan, fees: baseFees, acceptedSwaps, cart, ...(where && { addressYes: yes }) }, once); } catch (e) {
       if (e.code === 'over_limit' || e.code === 'avoid_item') setBlocked(e.data.message || e.message);
       else setErr(e.code === 'bad_pin' ? 'That PIN is not right.' : e.status === 409 ? 'This plan has closed. Go back to Basket and try again.' : e.message);
       setBusy(false);
@@ -128,6 +136,7 @@ export function Plan({ job }) {
       <p>on ${joinNames(p.apps.map(appName))}, delivery and other fees included.
         ${single && single.apps.join() !== p.apps.join() ? ` Only ${appName(single.apps[0])} would be ${rs(single.total)}.` : ''}
         ${!single && p.apps.length > 1 ? ' No single app has everything.' : ''}</p>
+      <p>${worthLine(r.savings, checkingRupees(job))}</p>
       ${!p.proven && html`<p class="muted">This is the cheapest I found.</p>`}
       ${p.missing.length > 0 && html`<p class="muted">${plural(p.missing.length, 'item')} not found on any app.</p>`}
       ${a.expiresAt && html`<p class="muted small">Please decide by ${new Date(a.expiresAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}. After that I cancel and nothing goes in a cart.</p>`}
@@ -203,19 +212,31 @@ export function Plan({ job }) {
       </fieldset>
     </details>`}
 
+    <div class=${`card ${where ? 'warn-block' : ''}`} role="region" aria-labelledby="where-title">
+      <h2 id="where-title">Where it will be delivered</h2>
+      <ul class="clean">${p.apps.map((x) => html`<li key=${x}><b>${appName(x)}:</b> ${a.addresses?.[x] || 'I could not read the address'}</li>`)}</ul>
+      ${where && html`<p role="alert">${where.message}</p>
+        <label class="check"><input type="checkbox" checked=${!needsYes} onChange=${(e) => setYesHere(e.currentTarget.checked ? yes : '')} /><span>Yes, deliver there</span></label>`}
+    </div>
+
+    <fieldset class="card modes"><legend>Things already in your cart</legend>
+      <label class="check"><input type="radio" name="cart" checked=${cart === 'keep'} onChange=${() => setCart('keep')} /><span>Keep it and add mine</span></label>
+      <label class="check"><input type="radio" name="cart" checked=${cart === 'replace'} onChange=${() => setCart('replace')} /><span>Remove what is in the cart</span></label>
+    </fieldset>
+
     ${blocked && html`<div class="card warn-block" role="alert">
       <p><b>${blocked}</b></p>
       ${settings?.hasPin ? html`<label class="field"><span>Family PIN, to allow it this once</span>
           <input type="password" inputmode="numeric" autocomplete="off" maxlength="6" value=${pin}
             onInput=${(e) => setPin(e.currentTarget.value.replace(/\D/g, ''))} /></label>
-        <div class="actions"><button class="btn primary" onClick=${approve} disabled=${busy || openSwap || pin.length < 4}>Allow once</button></div>`
+        <div class="actions"><button class="btn primary" onClick=${approve} disabled=${busy || openSwap || needsYes || pin.length < 4}>Allow once</button></div>`
         : html`<p>Change the list, or ask your family to change the limit.</p>`}
     </div>`}
 
     <${ErrorNote} msg=${err} />
     <div class="sticky-bar">
       <${CancelButton} job=${job} disabled=${busy} />
-      <button class="btn primary big" onClick=${approve} disabled=${busy || openSwap}>${busy ? 'Starting…' : 'Fill my carts'}</button>
+      <button class="btn primary big" onClick=${approve} disabled=${busy || openSwap || needsYes}>${busy ? 'Starting…' : 'Fill my carts'}</button>
     </div>
   </section>`;
 }
