@@ -1,0 +1,15 @@
+node_modules
+data
+.env
+.git
+.claude
+.github
+test
+docs
+*.md
+!README.md
+Dockerfile
+.dockerignore
+docker-compose.yml
+Caddyfile
+npm-debug.log
