@@ -45,8 +45,8 @@ Only the steps with double sides cost money. They use TinyFish web agents.
 | --- | --- |
 | List, prices, plan, approval, cart fill, order alarm | Built |
 | Chat, usuals, family limits, price reuse, voice, demo mode | Built |
-| Better reading, typo confidence, spending limit | Being built, step 1 |
-| No swap without a yes, one gate for every start | Designed, steps 2 and 3 |
+| Better reading, typo confidence, daily spending limit | Built and tested; questions reach the screens in steps 3 and 5 |
+| No swap without a yes, one gate for every start | Being built, steps 2 and 3 |
 | New screens, more languages | Designed, steps 5 and 6 |
 
 ## Read next

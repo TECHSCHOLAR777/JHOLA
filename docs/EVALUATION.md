@@ -14,7 +14,7 @@ Measured numbers only. Last updated 2026-12-25. Targets are marked as targets.
 
 | Measure | Result |
 | --- | --- |
-| Automated tests | 166 pass, up from 21 at the start of this work |
+| Automated tests | 236 pass, up from 21 at the start of this work |
 | Known package security problems | 0 (`npm audit`) |
 | CI | Node 22 and 24 on every push |
 
@@ -44,7 +44,26 @@ The fairer test. 35 lists written after the code by the reviewing agent, not the
 | Misread, but asked the user | 8 | 8 |
 | Wrong or dropped, and silent | 3 | **1** |
 
-The last row matters most: a question costs a tap, a silent mistake costs money. Three further allergy inputs gave one silent miss, now being fixed. A used input joins the test set, so each round needs new ones.
+Round 2 tested reading and questions together, on 50 other lists, after step 1 was built.
+
+| | Round 2 |
+| --- | --- |
+| Silent mistakes | **0 of 50** |
+| Questions nobody needed | **12 of 50**, such as "I do not know Lays" |
+
+A question costs a tap, a silent mistake costs money, so the first number comes first. But an app that nags gets dropped, so the second is a defect too.
+
+A used input joins the test set, so each round needs new ones.
+
+### Typos
+
+| | Result | Target |
+| --- | --- | --- |
+| Right word offered first, 71 slips | 98.6% | 90% |
+| Corrected silently | 0 | 0 |
+| Real words changed, 70 words | 0 | 0 |
+
+The builder wrote these slips, so treat them as a check, not a forecast. Spellings that sound the same, like "panir", are accepted without asking.
 
 ## Real
 

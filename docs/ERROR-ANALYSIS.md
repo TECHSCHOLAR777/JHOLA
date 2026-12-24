@@ -8,9 +8,10 @@ What went wrong, why, and what now stops it.. Every "fixed" row has a test.
 | --- | --- | --- | --- |
 | "doodh nahi chahiye" | Bought milk | Negation was ignored | Fixed |
 | "1 kg 500 g aloo" | 50 kg | The two amounts were glued together | Fixed |
-| "cerelac stage 2" | Two packs of baby food | Every number was a count | In step 1 |
-| "milk but not amul" | Bought Amul | Brand found, "not" lost | In step 1 |
-| "peanut, gluten allergy" | Peanut on the list | List split before the limit was read | In step 1 |
+| "cerelac stage 2" | Two packs of baby food | Every number was a count | Fixed |
+| "milk but not amul" | Bought Amul | Brand found, "not" lost | Fixed |
+| "peanut, gluten allergy" | Peanut on the list | List split before the limit was read | Fixed |
+| "Lays 3", "24 eggs" | Asked for no reason | Catalogue did not know the brand; limit too low | Being fixed |
 
 **Lesson:** amounts, names and limits must be separate fields. A later stage cannot repair a wrong count.
 
@@ -39,9 +40,9 @@ What went wrong, why, and what now stops it.. Every "fixed" row has a test.
 
 | Case | What happened | Cause | Now |
 | --- | --- | --- | --- |
-| Network error while opening a browser | May be billed twice | All calls were retried alike | Step 1 |
-| Crash during a check | Agents keep running | Run ids were only in memory | Step 1 |
-| Side features | Spent outside the basket rules | Each had its own door | Step 1 |
+| Network error while opening a browser | May be billed twice | All calls were retried alike | Fixed |
+| Crash during a check | Agents keep running | Run ids were only in memory | Fixed |
+| Side features | Spent outside the basket rules | Each had its own door | Fixed |
 
 **Lesson:** count and limit money at the one place it leaves.
 
