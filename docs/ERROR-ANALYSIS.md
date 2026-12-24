@@ -30,6 +30,7 @@ What went wrong, why, and what now stops it.. Every "fixed" row has a test.
 | Case | What happened | Cause | Now |
 | --- | --- | --- | --- |
 | A CVV typed in chat | Could reach the model | No check before sending | Fixed. One check on every route that takes a body; a new route fails the tests until listed |
+| A stricter card check refused an honest "yes" | About 1 id in 20 looked like a card number in one test, so it failed now and then | Dots were newly allowed between digits, so long decimals counted | Ids and decimals below one are left out. Measured on 1.4 million ids |
 | Some tests had no data folder of their own | Could write into the family's real `data/` | The store picked `data/` when nothing was set | The store stops a test without its own folder |
 | App opened on a fast server | Loading card stayed forever | The screen began listening after boot had finished | Fixed; checked in the browser, no automated test |
 | `order_placed: "true"` as text | Order alarm stayed silent | Only the value `true` was checked | Fixed |
@@ -46,6 +47,7 @@ What went wrong, why, and what now stops it.. Every "fixed" row has a test.
 | Crash during a check | Agents keep running | Run ids were only in memory | Fixed |
 | Side features | Spent outside the basket rules | Each had its own door | Fixed |
 | Product match | French fries accepted as potato, coriander seeds as leaves, garlic butter as butter | Only words after the name were questioned | For fresh produce every word must be explained. Another food named before ours needs a yes |
+| Savings total | Counted carts that may never have been bought | A filled cart was treated as a purchase | Fixed. Only orders answered yes count; every check's cost counts |
 | Checking cost | Shown about 5% too low | Dollar rate typed from memory, ₹88. The Reserve Bank said ₹92.83 | Fixed, with source and date |
 | Bank offers | An expired offer accepted | Its end date came from another advert on the page | The end date must stand near the offer |
 | Bank offers | Every usable offer refused | Ordinary fine print looked like a special condition | Open. Offers stay out of the app |

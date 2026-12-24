@@ -76,7 +76,7 @@ const CHECKED = [
   'POST /api/accounts/:app/open', 'POST /api/accounts/window/:sid/close', 'DELETE /api/accounts/:app',
   'POST /api/order/parse', 'POST /api/order', 'PUT /api/settings', 'POST /api/settings/unlock',
   'POST /api/jobs/:id/approve', 'POST /api/jobs/:id/cancel', 'POST /api/jobs/:id/rerun', 'DELETE /api/jobs/:id',
-  'PUT /api/profile', 'POST /api/export', 'POST /api/delete-everything',
+  'POST /api/jobs/:id/ordered', 'PUT /api/profile', 'POST /api/export', 'POST /api/delete-everything',
 ];
 const EXEMPT = [
   // Sign-in fields are secrets by nature and are checked against, never stored.
@@ -250,4 +250,10 @@ test('records from before the 30 day rule are never cleaned without asking', () 
   jobs.scrubOldJobs(Date.UTC(2027, 5, 1));
   assert.equal(job.events.length, 1);
   assert.ok(!job.addressesRemoved);
+});
+
+test("Jhola's own ids and long decimals are not card numbers", async () => {
+  const { hasSecret } = await import('../lib/secrets.js');
+  for (const t of ['id-0.4111111111111111', '0.4111111111111111', '41111111-1111-4111-8111-111111111111', 'yes:41111111-1111-4111-8111-111111111111:zepto']) assert.equal(hasSecret(t), false, t);
+  for (const t of ['1. 4111111111111111', '0 4111111111111111', 'x 4111-1111-1111-1111', '4111.1111.1111.1111']) assert.equal(hasSecret(t), true, t);
 });

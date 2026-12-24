@@ -185,7 +185,11 @@ test('household and usual prices show only the user\'s own history', async () =>
   assert.equal((await call(bob, 'GET', `/api/jobs/${job.id}/usual-prices`)).status, 404);
 
   const home = (await call(alice, 'GET', '/api/household')).json;
-  assert.equal(home.savings.baskets, 1);
+  assert.equal(home.savings.baskets, 0); // nothing is saved until the person says they ordered
+  const past = (await call(alice, 'GET', '/api/jobs')).json.find((j) => j.result?.carts?.some((c) => c.state === 'filled'));
+  const filled = past.result.carts.find((c) => c.state === 'filled');
+  assert.equal((await call(alice, 'POST', `/api/jobs/${past.id}/ordered`, { app: filled.app, answer: 'yes' })).status, 200);
+  assert.equal((await call(alice, 'GET', '/api/household')).json.savings.baskets, 1);
   assert.deepEqual(home.usuals.map((u) => u.name).sort(), ['atta', 'milk']);
   const theirs = (await call(bob, 'GET', '/api/household')).json;
   assert.deepEqual([theirs.usuals, theirs.savings.baskets], [[], 0]);

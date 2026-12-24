@@ -7,6 +7,7 @@ import { navigate } from '../router.js';
 import { greeting, appName, joinNames, listText } from '../util.js';
 import { ErrorNote, useHousehold } from './ui.js';
 import { Speak, addWords } from './voice.js';
+import { OrderQuestions } from './ordered.js';
 
 const EXAMPLES = ['doodh 2 packet, atta 5kg, maggi 4, dhaniya', 'amul butter 2, anda 12, bread, kela 6', 'chai patti 500g, cheeni 1kg, parle-g 4'];
 const UNITS = [['pc', 'pieces'], ['g', 'grams'], ['ml', 'ml']];
@@ -23,6 +24,8 @@ export function Home() {
   const seq = useRef(0);
   const timer = useRef(null);
 
+  // Recent lists only: asking about last month's would be noise.
+  const recent = (s.jobList || []).filter((j) => Date.now() - j.finishedAt < 7 * 86400e3);
   const apps = draft.apps || (settings?.defaultApps?.length ? settings.defaultApps.filter((a) => APPS.includes(a)) : APPS);
   const connected = (accounts || []).filter((a) => a.connected && !a.expired);
   const needsSetup = accounts && !connected.length && !profile.pincode;
@@ -134,6 +137,7 @@ export function Home() {
 
   return html`<section class="home">
     <h1 class="hello">${greeting(profile.full_name)}</h1>
+    ${recent.map((j) => html`<${OrderQuestions} key=${j.id} job=${j} />`)}
     <p class="lede">Type your list the way you would say it. I find the cheapest way to buy it on ${joinNames(apps.map(appName)) || 'your apps'}.</p>
 
     ${needsSetup && html`<div class="note warn"><span aria-hidden="true">👪</span>

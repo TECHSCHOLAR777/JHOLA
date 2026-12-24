@@ -6,6 +6,7 @@ import { appName, joinNames, rs, safeUrl, isActive, needsOk, ago, dateTime } fro
 import { Skeleton, Empty, ErrorNote, StateBadge, StatusChip } from './ui.js';
 import { Plan } from './plan.js';
 import { Carts } from './pay.js';
+import { OrderQuestions } from './ordered.js';
 import { LabsJob } from './labs.js';
 
 export function JobView({ id, back }) {
@@ -32,7 +33,7 @@ function JobBody({ job }) {
     return html`<${GenericApproval} job=${job} />`;
   }
   if (isActive(job)) return html`<${Progress} job=${job} />`;
-  if (job.result?.carts?.length) return html`<${Carts} job=${job} />`;
+  if (job.result?.carts?.length) return html`<${OrderQuestions} job=${job} history=${true} /><${Carts} job=${job} />`;
   return html`<${Outcome} job=${job} />`;
 }
 

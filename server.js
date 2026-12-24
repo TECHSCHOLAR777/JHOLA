@@ -44,7 +44,7 @@ const { isReady, openQuestions } = await import('./lib/needs/resolve.js');
 const { jhola, knownFees, cleanItems, unacceptedSwaps, linesFromPlan } = await import('./lib/basket/jhola.js');
 const { checkPlan, cleanLimits } = await import('./lib/limits.js');
 const { usuals, usualPrice, savings, freshOffers, typicalWorth } = await import('./lib/household.js');
-const { addressProblem, addressYes } = await import('./public/lib/checks.js');
+const { addressProblem, addressYes, filledShops, PAID_MAX } = await import('./public/lib/checks.js');
 const accounts = await import('./lib/accounts.js');
 const { APPS, APP_NAMES } = await import('./public/lib/basket.js');
 const { converse } = await import('./lib/assistant/converse.js');
@@ -553,6 +553,29 @@ export function createApp(env = process.env, opts = {}) {
     const source = input.source ?? { items: input.items };
     res.json(startBasket({ ...source, answers: { ...source.answers, ...req.body.answers } }, { apps: input.apps }));
   }));
+  app.post('/api/jobs/:id/ordered', (req, res) => {
+    const job = ownJob(req);
+    if (!job) return notFound(res);
+    if (!job.finishedAt) return res.status(409).json({ error: 'Jhola is still working on this list.', code: 'busy' });
+    const { app: shop, answer, paid } = req.body;
+    if (!filledShops(job).includes(shop)) return bad(res, 'No cart was filled there.');
+    if (!['yes', 'no', 'later'].includes(answer)) return bad(res, 'Please answer yes, no or not yet.');
+    const amount = typeof paid === 'number' && paid > 0 && paid <= PAID_MAX && Math.abs(paid * 100 - Math.round(paid * 100)) < 1e-6;
+    if (paid != null && !(answer === 'yes' && amount)) return bad(res, 'Type what you paid in rupees, for example 431 or 431.50.');
+    const old = job.orders?.[shop];
+    if (answer === 'later' && old && old.answer !== 'later') return res.status(409).json({ error: 'You have already answered this.', code: 'answered' });
+    const cart = job.result.carts.find((c) => c.app === shop);
+    // Things kept in the cart are paid for too, and the plan's total leaves them out.
+    const planned = (cart.includesExisting ? cart.actual : cart.planned) ?? null;
+    jobs.recordOrder(job, shop, {
+      answer,
+      planned,
+      paid: answer === 'yes' ? (paid === undefined ? old?.paid ?? null : paid) : null,
+      ...(answer === 'later' ? { laters: (old?.laters || 0) + 1 } : {}),
+      at: Date.now(),
+    });
+    res.json({ orders: job.orders });
+  });
   app.get('/api/jobs/:id/usual-prices', (req, res) => {
     const job = ownJob(req);
     if (!job) return notFound(res);

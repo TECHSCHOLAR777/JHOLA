@@ -34,7 +34,7 @@ export const OFFERS = [
     quote: 'Upto 25% OFF. Maximum discount: ₹200 per card per month. Valid on minimum transaction value of ₹599', cases: [[59800, 0], [59900, 14975], [80000, 20000], [100000, 20000]] },
   { id: 'sbi-visa-zepto-basic', app: 'zepto', percent: 15, most: true, cap: 10000, min: 59900, needs: sbi(BASIC), uses: ONCE_A_MONTH, until: '2026-12-31', trust: 'official', source: SBI_VISA,
     quote: 'Upto 15% OFF. Maximum discount: ₹100 per card per month. Valid on minimum transaction value of ₹599', cases: [[59900, 8985], [70000, 10000]] },
-  { id: 'sbi-mc-zepto-new', app: 'zepto', flat: 10000, min: 39900, needs: { bank: 'sbi', network: 'mastercard', type: 'debit' }, uses: { per: 'offer', max: 3 }, until: '2026-12-31', trust: 'official', source: SBI_MC_NEW,
+  { id: 'sbi-mc-zepto-new', app: 'zepto', flat: 10000, min: 39900, needs: { bank: 'sbi', network: 'mastercard', type: 'debit', firstOrder: true }, uses: { per: 'offer', max: 3 }, until: '2026-12-31', trust: 'official', source: SBI_MC_NEW,
     quote: 'Zepto Flat instant discount of ₹100 on transactions of ₹399 and above Up to 3 times per card', cases: [[39800, 0], [39900, 10000], [90000, 10000]] },
   { id: 'sbi-mc-zepto', app: 'zepto', percent: 15, cap: 15000, min: 99900, needs: { bank: 'sbi', network: 'mastercard', type: 'debit' }, uses: { per: 'offer', max: 1 }, trust: 'official', source: SBI_MC,
     quote: 'Zepto Instant discount of 15% up to ₹150 on transactions of ₹999 and above Once per card', cases: [[99800, 0], [99900, 14985], [100000, 15000], [150000, 15000]] },

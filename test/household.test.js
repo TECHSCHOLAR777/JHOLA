@@ -24,6 +24,7 @@ function job({ id = 'j', at = NOW - 60e3, items = [item('a')], prices = { blinki
     approval: { items, offers, apps, fees: Object.fromEntries(apps.map((a) => [a, FEES])) },
     result: { carts: [{ app: planApp, state, lines: items.map((it) => offers[it.id][planApp][0]).filter(Boolean) }] },
     usage: { agentSteps: 10, browserSeconds: 0 },
+    orders: { blinkit: { answer: 'yes' }, zepto: { answer: 'yes' } },
   };
 }
 const days = (...dates) => dates.map((d, i) => job({ id: `j${i}`, at: ist(`${d}T10:00:00`) }));
@@ -117,7 +118,7 @@ function splitJob(opts = {}) {
   const j = job({ items: [item('a'), item('b', 'rice')], prices: { blinkit: [250, 240], zepto: [290, 200] }, ...opts });
   j.result.carts = [
     { app: 'blinkit', state: 'filled', lines: [j.approval.offers.a.blinkit[0]] },
-    { app: 'zepto', state: 'error', lines: [j.approval.offers.b.zepto[0]] },
+    { app: 'zepto', state: 'filled', lines: [j.approval.offers.b.zepto[0]] },
   ];
   return j;
 }
@@ -125,7 +126,7 @@ function splitJob(opts = {}) {
 test('savings: against the best single app, never negative', () => {
   // blinkit alone 250 + 240 + 2 = 492, zepto alone 290 + 200 + 2 = 492
   const r = savings([splitJob()], NOW);
-  assert.deepEqual(r, { baskets: 1, saved: 38, savedThisMonth: 38, checkingCost: 0.16, since: NOW - 60e3, notComparable: 0 });
+  assert.deepEqual(r, { baskets: 1, saved: 38, savedThisMonth: 38, checkingCost: 0.16, since: NOW - 60e3, notComparable: 0, checkingRupees: 15, net: 23 });
   assert.equal(savings([job({ planApp: 'zepto' })], NOW).saved, 0);
 });
 

@@ -41,3 +41,23 @@ export function worthLine(saving, cost) {
   const after = s == null || !cost ? '' : s > cost ? ` So you are ₹${s - cost} better off.` : s < cost ? ' That is more than it saved.' : '';
   return `${saved} Checking prices cost about ₹${cost}.${after}`;
 }
+
+// ---------- did you order? ----------
+export const PAID_MAX = 100000;
+const ASKINGS = 3; // "Not yet" this many times, then silence
+
+/** Shops whose cart was filled, once the job is over. */
+export function filledShops(job) {
+  if (job?.type !== 'jhola' || !job.finishedAt || ['running', 'awaiting_approval'].includes(job.status)) return [];
+  return (job.result?.carts || []).filter((c) => c?.state === 'filled').map((c) => c.app);
+}
+
+/** Those still to be asked about. */
+export const shopsToAsk = (job) => filledShops(job).filter((app) => {
+  const o = job.orders?.[app];
+  return !o || (o.answer === 'later' && o.laters < ASKINGS);
+});
+
+export const payDiffers = (o) => typeof o?.paid === 'number' && typeof o.planned === 'number' && Math.abs(o.paid - o.planned) > 5;
+
+export const exactRupees = (n) => `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;

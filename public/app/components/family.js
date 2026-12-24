@@ -61,13 +61,15 @@ function Savings() {
   const household = useHousehold();
   const s = household?.savings;
   if (household === null || (household && !s)) return null;
-  return html`<${Section} id="fam-save" title="Savings" hint="Compared with buying everything from one app.">
+  return html`<${Section} id="fam-save" title="Savings" hint="Counted only for orders you said yes to, against buying everything from one app.">
     ${!s ? html`<div class="skel"></div>` : html`<dl class="stats">
       <div><dt>Saved this month</dt><dd>${rs(s.savedThisMonth)}</dd></div>
       <div><dt>Saved in all</dt><dd>${rs(s.saved)}</dd></div>
-      <div><dt>Baskets</dt><dd>${s.baskets}</dd></div>
+      <div><dt>Orders</dt><dd>${s.baskets}</dd></div>
+      <div><dt>Checking prices cost</dt><dd>${rs(s.checkingRupees)}</dd></div>
     </dl>
-    ${s.notComparable > 0 && html`<p class="muted small">${s.notComparable === 1 ? '1 basket' : `${s.notComparable} baskets`} could not be compared, so no saving is counted for ${s.notComparable === 1 ? 'it' : 'them'}.</p>`}`}
+    <p>${s.net < 0 ? `Checking prices has cost ${rs(-s.net)} more than Jhola has saved.` : `After the cost of checking, you are ${rs(s.net)} ahead.`}</p>
+    ${s.notComparable > 0 && html`<p class="muted small">${s.notComparable === 1 ? '1 order' : `${s.notComparable} orders`} could not be compared, so no saving is counted for ${s.notComparable === 1 ? 'it' : 'them'}.</p>`}`}
   </${Section}>`;
 }
 
