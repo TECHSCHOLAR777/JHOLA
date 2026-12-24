@@ -23,7 +23,20 @@ Goal: an agent a reviewer can run, question and measure. Requirements come from 
 
 Rules for this wave: one scope per change, a failing test before each fix, no dependency without a clear need, money and approval rules enforced in code and never only in a prompt.
 
-## Planned, not built (wave 3)
+## Next (wave 3): from one basket to running the household
+
+The basket is one moment. The real goal is that a parent's kitchen stays stocked, at a fair price, without the family worrying. Every feature below serves one part of that goal and reuses data past baskets already hold, so it adds no new paid runs.
+
+| Household goal | Feature | Built on |
+| --- | --- | --- |
+| Never run out | "Your usuals" and one-tap order again, with a gentle "you may be low on atta" | item history in past baskets |
+| Pay a fair price | "Usually ₹27, today ₹34" on the plan | prices seen in past baskets |
+| Spend less on checking | Reuse prices seen in the last 30 minutes, labelled with their age | offers in past baskets |
+| Family peace of mind | Spending limit and items to avoid, enforced on the server before any cart is filled | approval gate, caretaker PIN |
+| Easy to use | Speak the list in Hindi or English | browser speech input |
+| Prove it helps | Savings record: rupees saved against the best single app, and what checking cost | plan totals, usage |
+
+## Later ideas
 
 1. **Fee notes on the plan.** Spec: "Zepto alone would add a ₹35 small-cart fee." The optimiser knows this but never says it.
 2. **Price watch with Monitor.** Watchlist of regular products. Search finds each public product page, Fetch confirms name and pack, Monitor checks daily (`CRON_TZ=Asia/Kolkata`) and alerts on a drop. Built once in `c0f1626` (`lib/chores/watch.js`), removed in `24e5798`.
