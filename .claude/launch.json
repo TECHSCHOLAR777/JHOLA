@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "jhola", "runtimeExecutable": "node", "runtimeArgs": ["server.js"], "port": 4321 }
+    { "name": "jhola", "runtimeExecutable": "node", "runtimeArgs": ["server.js"], "port": 4321 },
+    { "name": "jhola-demo", "runtimeExecutable": "node", "runtimeArgs": ["server.js", "--demo"], "port": 4321 }
   ]
 }

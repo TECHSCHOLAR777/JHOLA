@@ -8,6 +8,9 @@ import express from 'express';
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const isMain = !!process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
+// `npm run demo`: a flag, because setting a variable in an npm script is not portable.
+if (isMain && process.argv.includes('--demo')) process.env.JHOLA_DEMO = '1';
+
 // Minimal .env loader (no dependency). Only when run as the server, so tests control their env.
 if (isMain && fs.existsSync('.env')) {
   for (const line of fs.readFileSync('.env', 'utf8').split('\n')) {
@@ -15,6 +18,8 @@ if (isMain && fs.existsSync('.env')) {
     if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^['"]|['"]$/g, '');
   }
 }
+// Demo baskets are made up: keep them out of the real history and savings.
+if (isMain && process.env.JHOLA_DEMO === '1') process.env.JHOLA_DATA_DIR = path.join(process.env.JHOLA_DATA_DIR || 'data', 'demo');
 
 const { readJSON, writeJSON, shotsDir } = await import('./lib/store.js');
 const jobs = await import('./lib/jobs.js');
@@ -31,6 +36,11 @@ const { jhola, knownFees } = await import('./lib/basket/jhola.js');
 const { parseList } = await import('./lib/basket/parse.js');
 const accounts = await import('./lib/accounts.js');
 const { APPS, APP_NAMES } = await import('./public/lib/basket.js');
+const { demoDeps, demoAccounts } = await import('./lib/demo.js');
+const { converse, hasSecret } = await import('./lib/assistant/converse.js');
+const { makeTools } = await import('./lib/assistant/tools.js');
+const { assistantReady, callModel } = await import('./lib/assistant/model.js');
+const { rulesModel } = await import('./lib/assistant/rules.js');
 
 const CHORES = {
   price_hunt: { run: priceHunt, title: (i) => `Price hunt: ${i.product}` },
@@ -39,6 +49,20 @@ const CHORES = {
   jhola: { run: jhola, title: (i) => `Jhola: ${i.items.map((x) => x.name).join(', ').slice(0, 60)}` },
 };
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+
+// One cleaning of a basket request, shared by POST /api/jhola and the chat.
+function cleanBasket(rawItems, rawApps) {
+  const items = (Array.isArray(rawItems) ? rawItems : []).slice(0, 25).map((i) => ({
+    id: String(i?.id || crypto.randomUUID().slice(0, 8)).slice(0, 12),
+    name: String(i?.name || '').trim().slice(0, 80),
+    quantity: Math.max(1, Math.min(Number(i?.quantity) || 1, 50000)),
+    unit: ['g', 'ml', 'pc'].includes(i?.unit) ? i.unit : 'pc',
+    brand: i?.brand ? String(i.brand).trim().toLowerCase().slice(0, 40) : null,
+    allowSubstitute: i?.allowSubstitute !== false,
+  })).filter((i) => i.name);
+  const apps = (Array.isArray(rawApps) ? rawApps : APPS).filter((a) => APPS.includes(a));
+  return { items, apps };
+}
 
 // TinyFish live-view iframes come from *.tinyfish.io (e.g. tetra-data.production.tinyfish.io)
 // and, per docs.tinyfish.ai/live-preview, *.unikraft.app (e.g. tf-abc.fra0-tinyfish.unikraft.app).
@@ -89,30 +113,43 @@ function sendError(res, err) {
 const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((err) => sendError(res, err));
 const bad = (res, error) => res.status(400).json({ error, code: 'bad_request' });
 
-// Per IP and per user: `limit` requests per window, else 429.
+const TOO_MANY = 'Too many requests. Please wait a little.';
+const exposed = (status, code, message) => Object.assign(new Error(message), { status, code, expose: true });
+const DEMO_BLOCKED = 'This is switched off in the demo.';
+
+// Per IP and per user: counts one use, or returns the seconds to wait.
+function takeSlot(limiter, req) {
+  const keys = [`ip:${req.ip}`, req.uid ? `uid:${req.uid}` : null].filter(Boolean);
+  const wait = Math.max(...keys.map((k) => limiter.blocked(k)));
+  if (!wait) keys.forEach((k) => limiter.hit(k));
+  return wait;
+}
+
+// `limit` requests per window, else 429.
 function throttle(limiter) {
   return (req, res, next) => {
-    const keys = [`ip:${req.ip}`, req.uid ? `uid:${req.uid}` : null].filter(Boolean);
-    const wait = Math.max(...keys.map((k) => limiter.blocked(k)));
-    if (wait) {
-      res.set('Retry-After', String(wait));
-      return res.status(429).json({ error: 'Too many requests. Please wait a little.', code: 'rate_limited', retryAfter: wait });
-    }
-    keys.forEach((k) => limiter.hit(k));
-    next();
+    const wait = takeSlot(limiter, req);
+    if (!wait) return next();
+    res.set('Retry-After', String(wait));
+    res.status(429).json({ error: TOO_MANY, code: 'rate_limited', retryAfter: wait });
   };
 }
 
 const SHOT_RE = /^[0-9a-f-]{36}\.jpg$/;
 const APP_FEE_FIELDS = ['deliveryFee', 'freeDeliveryAbove', 'handlingFee', 'smallCartFee', 'smallCartThreshold'];
 const TEXT_SIZES = ['normal', 'large', 'xlarge'];
+const CHAT_LOG_MAX = 40;
 
 // opts.validateKey: injectable TinyFish key check (tests).
 export function createApp(env = process.env, opts = {}) {
   const auth = createAuth(env, opts);
   const pinLimiter = createLimiter({ limit: 5, windowMs: 15 * 60e3 });
   const apiLimit = throttle(createLimiter({ limit: Number(env.API_RATE_LIMIT) || 1200, windowMs: 5 * 60e3 }));
-  const startLimit = throttle(createLimiter({ limit: Number(env.JOB_RATE_LIMIT) || 30, windowMs: 60 * 60e3 }));
+  const startLimiter = createLimiter({ limit: Number(env.JOB_RATE_LIMIT) || 30, windowMs: 60 * 60e3 });
+  const startLimit = throttle(startLimiter);
+  const chatLimit = throttle(createLimiter({ limit: 60, windowMs: 60 * 60e3 }));
+  const demo = env.JHOLA_DEMO === '1';
+  const notInDemo = (_req, res, next) => (demo ? res.status(403).json({ error: DEMO_BLOCKED, code: 'demo' }) : next());
 
   const app = express();
   app.disable('x-powered-by');
@@ -148,18 +185,21 @@ export function createApp(env = process.env, opts = {}) {
 
   // Personal data (profile, settings) reaches the chore by closure, never the stored job.
   function startChore(type, input) {
+    if (demo && type !== 'jhola') throw exposed(403, 'demo', DEMO_BLOCKED);
     const chore = CHORES[type];
+    const run = demo ? (ctx, i) => chore.run(ctx, i, demoDeps) : chore.run;
     let secret = null;
     if (type === 'form_fill') secret = { profile: profile() };
     if (type === 'order') secret = { profile: profile(), settings: publicSettings() };
     if (type === 'jhola') secret = { pincode: profile().pincode || '' };
-    const job = jobs.runChore(type, input, chore.title(input), chore.run, secret);
+    const job = jobs.runChore(type, input, chore.title(input), run, secret);
     return { id: job.id };
   }
 
   // ---- status (per user: their own key and wallet) ----
   const walletCache = new Map(); // uid -> { at, value }
   app.get('/api/status', wrap(async (req, res) => {
+    if (demo) return res.json({ ready: true, keyValid: true, wallet: null, demo: true });
     if (auth.mode !== 'byok' && !process.env.TINYFISH_API_KEY) return res.json({ ready: false, keyValid: false, message: 'Jhola is not set up yet.' });
     let c = walletCache.get(req.uid);
     if (!c || Date.now() - c.at > 30000) {
@@ -190,37 +230,77 @@ export function createApp(env = process.env, opts = {}) {
   // ---- Jhola: one list, three apps ----
   app.post('/api/jhola/parse', (req, res) => res.json({ items: parseList(String(req.body.text || '').slice(0, 2000)) }));
   app.post('/api/jhola', startLimit, wrap((req, res) => {
-    const items = (Array.isArray(req.body.items) ? req.body.items : []).slice(0, 25).map((i) => ({
-      id: String(i?.id || crypto.randomUUID().slice(0, 8)).slice(0, 12),
-      name: String(i?.name || '').trim().slice(0, 80),
-      quantity: Math.max(1, Math.min(Number(i?.quantity) || 1, 50000)),
-      unit: ['g', 'ml', 'pc'].includes(i?.unit) ? i.unit : 'pc',
-      brand: i?.brand ? String(i.brand).trim().toLowerCase().slice(0, 40) : null,
-      allowSubstitute: i?.allowSubstitute !== false,
-    })).filter((i) => i.name);
+    const { items, apps } = cleanBasket(req.body.items, req.body.apps);
     if (!items.length) return bad(res, 'Add at least one item.');
-    const apps = (Array.isArray(req.body.apps) ? req.body.apps : APPS).filter((a) => APPS.includes(a));
     if (!apps.length) return bad(res, 'Pick at least one app.');
     res.json(startChore('jhola', { items, apps }));
   }));
-  app.get('/api/jhola/fees', (_req, res) => res.json(knownFees()));
+  app.get('/api/jhola/fees', (_req, res) => res.json(knownFees(demo ? demoDeps : undefined)));
+
+  // ---- chat: the same basket flow, in words ----
+  const chatBusy = new Set(); // uids with a turn in flight
+  const engine = () => (assistantReady() && auth.mode !== 'byok' ? 'claude' : 'rules'); // the owner's key never pays for visitors
+  const chat = () => readJSON('chat.json', { state: {}, log: [] });
+  const chatView = (state) => ({ items: state.draft || null, jobId: state.jobId || null });
+  const chatIdle = (req, res, next) => (chatBusy.has(req.uid)
+    ? res.status(409).json({ error: 'Still answering your last message. Please wait.', code: 'busy' })
+    : next());
+
+  function chatTools(req) {
+    return makeTools({
+      parseList,
+      startBasket: (draft) => {
+        const { items, apps } = cleanBasket(draft, publicSettings().defaultApps);
+        if (!items.length || !apps.length) throw exposed(400, 'bad_request', 'Nothing to check.');
+        if (takeSlot(startLimiter, req)) throw exposed(429, 'rate_limited', TOO_MANY);
+        return startChore('jhola', { items, apps });
+      },
+      getBasket: (id) => jobs.getJob(id, req.uid) ?? null,
+    });
+  }
+
+  app.get('/api/chat', (_req, res) => {
+    const { state, log } = chat();
+    res.json({ messages: log, ...chatView(state), engine: engine() });
+  });
+  app.post('/api/chat', chatIdle, (req, res, next) => (engine() === 'claude' ? chatLimit(req, res, next) : next()), wrap(async (req, res) => {
+    const text = typeof req.body.text === 'string' ? req.body.text.trim().slice(0, 2000) : '';
+    if (!text) return bad(res, 'Please type what you need.');
+    const { state, log } = chat();
+    const abort = new AbortController();
+    res.on('close', () => { if (!res.writableFinished) abort.abort(); });
+    chatBusy.add(req.uid);
+    try {
+      const out = await converse({ state, text, tools: chatTools(req), callModel: engine() === 'claude' ? callModel : rulesModel, signal: abort.signal });
+      // Saved even if the client left, so a started price check is never forgotten.
+      const entries = [...log, { role: 'user', text: hasSecret(text) ? '(hidden)' : text }, { role: 'assistant', text: out.reply }];
+      writeJSON('chat.json', { state: out.state, log: entries.slice(-CHAT_LOG_MAX) });
+      res.json({ reply: out.reply, source: out.source, ...chatView(out.state) });
+    } finally {
+      chatBusy.delete(req.uid);
+    }
+  }));
+  app.delete('/api/chat', chatIdle, (_req, res) => {
+    writeJSON('chat.json', { state: {}, log: [] });
+    res.json({ ok: true });
+  });
 
   // ---- Setup: connected apps (log in once, India-proxy profiles) ----
   app.get('/api/accounts', (_req, res) => {
-    const acc = accounts.listAccounts();
+    const acc = demo ? demoAccounts() : accounts.listAccounts();
     res.json(APPS.map((a) => ({ app: a, name: APP_NAMES[a], connected: !!acc[a]?.connectedAt, expired: !!acc[a]?.expired, connectedAt: acc[a]?.connectedAt || null })));
   });
-  app.post('/api/accounts/:app/open', startLimit, wrap(async (req, res) => {
+  app.post('/api/accounts/:app/open', notInDemo, startLimit, wrap(async (req, res) => {
     // purpose "pay": the same window, opened on the shopper's own logged-in session so they can pay themselves.
     res.json(await accounts.openWindow(req.params.app, { purpose: req.body.purpose === 'pay' ? 'pay' : 'login' }));
   }));
-  app.get('/api/accounts/window/:sid/frame', wrap(async (req, res) => {
+  app.get('/api/accounts/window/:sid/frame', notInDemo, wrap(async (req, res) => {
     const { buf, url } = await accounts.frame(req.params.sid);
     res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Page-Url': encodeURI(url) }).send(buf);
   }));
-  app.post('/api/accounts/window/:sid/input', wrap(async (req, res) => res.json(await accounts.input(req.params.sid, req.body))));
-  app.post('/api/accounts/window/:sid/close', wrap(async (req, res) => res.json(await accounts.closeWindow(req.params.sid, !!req.body.save))));
-  app.delete('/api/accounts/:app', wrap(async (req, res) => res.json(await accounts.disconnect(req.params.app))));
+  app.post('/api/accounts/window/:sid/input', notInDemo, wrap(async (req, res) => res.json(await accounts.input(req.params.sid, req.body))));
+  app.post('/api/accounts/window/:sid/close', notInDemo, wrap(async (req, res) => res.json(await accounts.closeWindow(req.params.sid, !!req.body.save))));
+  app.delete('/api/accounts/:app', notInDemo, wrap(async (req, res) => res.json(await accounts.disconnect(req.params.app))));
 
   // ---- order (one text box) ----
   app.post('/api/order/parse', (req, res) => {
@@ -245,6 +325,7 @@ export function createApp(env = process.env, opts = {}) {
       textSize: TEXT_SIZES.includes(s.textSize) ? s.textSize : 'normal',
       feeOverrides: s.feeOverrides && typeof s.feeOverrides === 'object' ? s.feeOverrides : {},
       hasPin: !!s.pinHash,
+      demo,
     };
   }
   // Checks the PIN with a per-IP throttle on wrong tries. Returns true, or sends the error itself.
@@ -379,7 +460,8 @@ function start() {
   const HOST = process.env.HOST || '0.0.0.0';
   const server = app.listen(PORT, HOST, () => {
     console.log(`\n  🛍️  Jhola is running → http://localhost:${PORT} (listening on ${HOST})\n`);
-    if (app.locals.authMode !== 'byok' && !process.env.TINYFISH_API_KEY) console.log('  ⚠  TINYFISH_API_KEY is not set — add it to .env\n');
+    if (process.env.JHOLA_DEMO === '1') console.log('  Demo mode: made-up prices, no real shop is opened.\n');
+    else if (app.locals.authMode !== 'byok' && !process.env.TINYFISH_API_KEY) console.log('  ⚠  TINYFISH_API_KEY is not set — add it to .env\n');
     console.log(`  Sign-in mode: ${app.locals.authMode}${app.locals.authMode === 'none' ? ' (no sign-in; only this computer can open Jhola)' : ''}\n`);
   });
   server.on('error', (err) => {
