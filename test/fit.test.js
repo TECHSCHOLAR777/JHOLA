@@ -244,3 +244,86 @@ test(`made-from and made-for products: ${MADE.length} rows`, () => {
   });
   assert.deepEqual(bad, []);
 });
+
+// An unexplained word after the need word means we do not know what the product is.
+const w = (name, extra = {}) => item(name, { quantity: 1, ...extra });
+const eggs = item('eggs', { quantity: 12, need: 'eggs', spec: { type: 'white' }, from: { name: 'said', type: 'default' } });
+const salt = g('salt');
+const coffee = g('coffee', 100);
+
+// [item, product as a shop would print it, pack, is the real thing]
+const SHOP = [
+  [salt, 'Salt Cellar Wooden with Spoon', '1 pc', false],
+  [salt, 'Salt Grinder Glass Refillable', '1 pc', false],
+  [w('sugar'), 'Sugar Cubes Dispenser Steel', '1 pc', false],
+  [w('rice'), 'Rice Water Bright Face Serum', '30 ml', false],
+  [w('rice'), 'Basmati Rice Storage Container', '5 kg', false],
+  [w('tea'), 'Tea Strainer Stainless Steel', '1 pc', false],
+  [w('tea'), 'Green Tea Aloe Sheet Mask', '20 g', false],
+  [coffee, 'Coffee Filter Papers', '100 pcs', false],
+  [coffee, 'Instant Coffee Frother Handheld', '1 pc', false],
+  [w('milk'), 'Milk Frother Electric', '1 pc', false],
+  [w('milk'), 'Milk Boiler Aluminium', '1 L', false],
+  [w('bread'), 'Bread Knife Serrated', '1 pc', false],
+  [w('bread'), 'Brown Bread Improver', '50 g', false],
+  [w('atta'), 'Atta Dough Kneader Machine', '1 pc', false],
+  [w('oil'), 'Oil Absorbing Sheets', '50 pcs', false],
+  [w('ghee'), 'Cow Ghee Lamp Brass', '1 pc', false],
+  [w('onion'), 'Onion Chopper Manual', '1 pc', false],
+  [w('potato'), 'Potato Masher Steel', '1 pc', false],
+  [w('lemon'), 'Lemon Squeezer Aluminium', '1 pc', false],
+  [w('banana'), 'Banana Walnut Muffin', '60 g', false],
+  [w('apple'), 'Apple Cider Vinegar with Mother', '500 ml', false],
+  [w('coconut'), 'Coconut Scraper Tool', '1 pc', false],
+  [w('paneer'), 'Paneer Maker Mould', '1 pc', false],
+  [w('curd'), 'Curd Setter Ceramic Pot', '1 pc', false],
+  [w('soap'), 'Soap Case Travel', '1 pc', false],
+  [w('honey'), 'Honey Dipper Wooden', '1 pc', false],
+  [w('butter'), 'Butter Paper Roll', '1 pc', false],
+  [eggs, 'Egg Boiler Electric 7 Egg Capacity', '1 pc', false],
+  [eggs, 'Eggs Shaped Shaker Instrument', '1 pc', false],
+  [w('cheese'), 'Cheese Grater Box', '1 pc', false],
+  [salt, 'Tata Salt Vacuum Evaporated Iodised Salt', '1 kg', true],
+  [salt, 'Aashirvaad Salt with 4 Step Advantage', '1 kg', true],
+  [salt, 'Catch Sprinkler Table Salt Bottle', '200 g', true],
+  [w('sugar'), 'Uttam Sugar Sulphurless Crystal Pouch', '1 kg', true],
+  [w('rice'), 'Kohinoor Super Value Authentic Basmati Rice', '5 kg', true],
+  [w('rice'), 'Daawat Rozana Super Basmati Rice Old', '5 kg', true],
+  [w('tea'), 'Wagh Bakri Premium Leaf Tea Pouch', '500 g', true],
+  [w('tea'), 'Society Tea Leaf Jar', '450 g', true],
+  [coffee, 'Nescafe Classic Instant Coffee Powder Jar', '100 g', true],
+  [coffee, 'Bru Gold Instant Coffee Granules', '100 g', true],
+  [w('milk'), 'Mother Dairy Cow Milk Pouch', '500 ml', true],
+  [w('bread'), 'Modern Sandwich Bread Sliced', '400 g', true],
+  [w('atta'), 'Aashirvaad Superior MP Atta with 0% Maida', '5 kg', true],
+  [w('atta'), 'Pillsbury Chakki Fresh Atta', '5 kg', true],
+  [w('oil'), 'Fortune Refined Soyabean Oil Pouch', '1 L', true],
+  [w('ghee'), 'Gowardhan Pure Cow Ghee Jar', '1 L', true],
+  [w('dal'), 'Tata Sampann Unpolished Chana Dal', '1 kg', true],
+  [w('onion'), 'Onion Medium (Pyaz)', '1 kg', true],
+  [w('potato'), 'Potato New Crop', '1 kg', true],
+  [w('banana'), 'Banana Robusta Premium', '6 pcs', true],
+  [w('apple'), 'Apple Royal Gala Imported', '4 pcs', true],
+  [w('paneer'), 'Amul Malai Paneer Block', '200 g', true],
+  [w('curd'), 'Mother Dairy Classic Curd Cup', '400 g', true],
+  [w('soap'), 'Santoor Sandal and Turmeric Soap Pack of 4', '4 x 125 g', true],
+  [w('jeera'), 'Tata Sampann Jeera Whole Seeds', '100 g', true],
+  [w('jeera'), 'Everest Jeera Powder', '100 g', true],
+  [w('haldi'), 'MDH Haldi Powder Pouch', '100 g', true],
+  [eggs, 'Farm Fresh Brown Eggs', '12 pcs', true],
+  [eggs, 'Eggoz Farm Eggs Tray of 12', '12 pcs', true],
+  [w('cheese'), 'Britannia Cheese Slices', '200 g', true],
+];
+
+test(`shop names: ${SHOP.length} rows`, () => {
+  assert.equal(SHOP.length, 60);
+  const kinds = SHOP.map(([i, name, pack, real]) => ({ name, real, kind: fit(i, name, parsePack(pack)).kind }));
+  const ok = (r) => r.kind === 'exact' || r.kind === 'size_variant';
+  const accepted = kinds.filter((r) => !r.real && ok(r)).map((r) => r.name);
+  const refused = kinds.filter((r) => r.real && r.kind === 'wrong').map((r) => r.name);
+  const ask = kinds.filter((r) => r.real && r.kind === 'substitute').map((r) => r.name);
+  if (process.env.FIT_REPORT) console.log(JSON.stringify({ accepted, refused, ask }));
+  assert.deepEqual(accepted, []);
+  assert.deepEqual(refused, []);
+  assert.ok(ask.length < 0.15 * 30, `need a yes: ${ask}`);
+});
