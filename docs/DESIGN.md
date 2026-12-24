@@ -14,6 +14,7 @@ Read only what your task needs:
 | [design/edge-cases.md](design/edge-cases.md) | write tests, or change how an item is read or matched |
 | [design/savings.md](design/savings.md) | change offers, discounts, cards or privacy of cards (draft) |
 | [design/optimiser.md](design/optimiser.md) | change how the list is split between carts (draft) |
+| [design/savings-flows.md](design/savings-flows.md) | change what the user sees around offers, splits and failures (draft) |
 | [design/interface.md](design/interface.md) | change anything in `public/` |
 | [design/security.md](design/security.md) | add a route, a text box, a model call or an agent run |
 | [design/reliability.md](design/reliability.md) | touch jobs, retries, limits or storage |

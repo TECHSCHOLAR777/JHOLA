@@ -1,6 +1,6 @@
 # The basket optimiser
 
-Status: draft 1, 2026-12-25, waiting for adversarial review. Rules and cards: [savings.md](savings.md).
+Status: draft 1, 2026-12-25, waiting for adversarial review. Rules and cards: [savings.md](savings.md). What the user sees: [savings-flows.md](savings-flows.md).
 
 ## The problem
 
@@ -92,3 +92,17 @@ Each fee and offer carries where it came from: billed, official, seen or guessed
 - Adding an offer never raises the total. Adding a fee never lowers it.
 - 25 items, 3 apps, 6 offers: an answer within 300 ms, with the share proven best reported.
 - Held-out real offers, read by a person first, to score the reading half.
+
+## How this design gets finished
+
+No solver code enters the product before gate 5. Each gate leaves something written.
+
+| Gate | Question | Leaves |
+| --- | --- | --- |
+| 1. Facts | What do real offers and bills look like? | At least 20 real offers and every bill we have, as fixtures with their source |
+| 2. Meaning | Can the rule shape say all of them, exactly? | The bill function, written first and checked by hand on those fixtures |
+| 3. Attack | What breaks the model, the privacy or the person's trust? | A review, and an answer to each finding |
+| 4. Contest | Which method is exact and fast enough? | At least two methods and the try-everything check, on the same baskets, with times |
+| 5. Freeze | Are inputs, outputs and every flow above settled? | Frozen documents and test cases agreed before code |
+| 6. Build | Bill function, solver, offers, cards, screens, in that order | Each with tests, each shipped alone |
+| 7. Real | Does the planned bill match the shop's? | Planned against real, per line, in [EVALUATION.md](../EVALUATION.md) |
