@@ -24,9 +24,6 @@ export function parsePack(text = '') {
   return { size: 1, unit: 'pc', count: 1, unknown: true };
 }
 
-const STOP = new Set(['fresh', 'pack', 'packet', 'pouch', 'the', 'and', 'with', 'of', 'for', 'new', 'premium', 'pure', 'original', 'classic', 'regular']);
-const toks = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((t) => t.length > 1 && !STOP.has(t));
-
 // How many packs of this offer cover what the shopper asked for.
 // A multipack counts as many pieces: "maggi 4" vs "4 x 70 g" is 1 pack, not 4.
 export function packsNeeded(item, pack) {
@@ -36,18 +33,6 @@ export function packsNeeded(item, pack) {
     return Math.max(1, Math.abs(r - Math.round(r)) < 0.08 ? Math.round(r) : Math.ceil(r));
   }
   return 1;
-}
-
-export function classify(item, productName, pack) {
-  const name = String(productName || '').toLowerCase();
-  if (item.brand && !name.includes(item.brand.split(' ')[0])) return 'substitute';
-  const want = toks(item.name).filter((t) => !(item.brand || '').includes(t));
-  const have = new Set(toks(productName));
-  const hit = want.length ? want.filter((t) => have.has(t) || [...have].some((h) => h.startsWith(t) || t.startsWith(h))).length / want.length : 1;
-  if (hit < 0.5) return 'substitute';
-  if (item.unit === 'pc' || pack.unknown || pack.unit !== item.unit) return 'exact';
-  const r = item.quantity / pack.size;
-  return Math.abs(r - Math.round(r)) < 0.08 && Math.round(r) >= 1 ? 'exact' : 'size_variant';
 }
 
 export function unitPriceLabel(price, pack) {
@@ -77,19 +62,21 @@ export function compareOffers(a, b) {
 }
 export const bestOffer = (list = []) => list.reduce((best, o) => (!best || compareOffers(o, best) < 0 ? o : best), null);
 // Turn raw agent results for one item on one app into ranked offers.
-export function buildOffers(item, app, results = []) {
-  return results
+// `judge` is fit() from lib/needs/fit.js, passed in so the browser never loads the catalogue.
+export function buildOffers(item, app, results, judge) {
+  return (results || [])
     .filter((r) => r && r.name && r.price > 0)
     .map((r) => {
       const pack = parsePack(r.pack || r.name);
       const packs = packsNeeded(item, pack);
+      const { kind, why } = judge(item, r.name, pack);
       return {
         app, itemId: item.id, productName: r.name, packLabel: r.pack || '', packSize: pack.size, packUnit: pack.unit,
-        price: r.price, mrp: r.mrp ?? null, inStock: r.in_stock !== false, matchKind: classify(item, r.name, pack),
+        price: r.price, mrp: r.mrp ?? null, inStock: r.in_stock !== false, matchKind: kind, why,
         packs, lineCost: +(r.price * packs).toFixed(2), unitPrice: unitPriceLabel(r.price, pack), unitCost: unitCostOf(r.price, pack),
       };
     })
-    .filter((o) => o.inStock && (item.allowSubstitute || o.matchKind !== 'substitute'))
+    .filter((o) => o.inStock && o.matchKind !== 'wrong' && (item.allowSubstitute || o.matchKind !== 'substitute'))
     .sort(compareOffers);
 }
 

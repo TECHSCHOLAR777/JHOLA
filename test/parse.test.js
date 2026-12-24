@@ -40,6 +40,11 @@ test('Hindi quantity words: pao, aadha, dedh, dhai, sawa, kilo, litre', () => {
   assert.deepEqual(one('1 kilo cheeni'), ['sugar', 1000, 'g']);
 });
 
+test('chai patti and chai pati are tea', () => {
+  assert.deepEqual(one('chai patti 250g'), ['tea', 250, 'g']);
+  assert.deepEqual(one('chai pati 250g'), ['tea', 250, 'g']);
+});
+
 test('dozens', () => {
   assert.deepEqual(one('dozen ande'), ['eggs', 12, 'pc']);
   assert.deepEqual(one('2 darjan ande'), ['eggs', 24, 'pc']);

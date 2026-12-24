@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NEEDS, HARD_LINES, BRAND_FACTS } from '../lib/needs/catalog.js';
+import { NEEDS, HARD_LINES, BRAND_FACTS, KNOWN, BRAND_CHOICES } from '../lib/needs/catalog.js';
 import { resolve, isReady, openQuestions, scoreName, simplify, closeness } from '../lib/needs/resolve.js';
-import { TYPOS, REAL_WORDS } from './fixtures/typos.js';
+import { parseList } from '../lib/basket/parse.js';
+import { TYPOS, REAL_WORDS, EVERYDAY_LISTS } from './fixtures/typos.js';
 
 let n = 0;
 const item = (name, extra = {}) => ({
@@ -123,7 +124,7 @@ test('price point, doubtful amount, missing amount', () => {
   assert.equal(r.ask.about, 'amount');
   const done = answer(it, 'qty:500g');
   assert.deepEqual([done.quantity, done.unit, done.pricePoint, done.ask], [500, 'g', null, null]);
-  assert.equal(one('eggs', { quantity: 30 }).ask.about, 'amount');
+  assert.equal(one('eggs', { quantity: 100 }).ask.about, 'amount');
   const none = one('sugar', { amountGiven: false });
   assert.deepEqual([none.quantity, none.unit, none.from.amount], [1000, 'g', 'default']);
 });
@@ -264,4 +265,72 @@ test('25 items resolve in under 50 ms', () => {
     return performance.now() - t;
   }));
   assert.ok(ms < 50, `${ms} ms`);
+});
+
+test('everyday lists need no question', () => {
+  assert.ok(EVERYDAY_LISTS.length >= 40);
+  const asked = [];
+  let lists = 0;
+  for (const text of EVERYDAY_LISTS) {
+    const open = resolve(parseList(text)).filter((i) => i.ask);
+    if (open.length) lists++;
+    asked.push(...open.map((i) => `${i.name}: ${i.ask.text}`));
+  }
+  console.log(`everyday lists ${EVERYDAY_LISTS.length}: needless questions in ${lists} (${((lists / EVERYDAY_LISTS.length) * 100).toFixed(0)}%), ${asked.length} items`);
+  assert.deepEqual(asked, []);
+});
+
+test('known names point at real needs and types', () => {
+  const byId = new Map(NEEDS.map((x) => [x.id, x]));
+  const check = ({ need, type }, where) => {
+    if (need === null) return;
+    assert.ok(byId.has(need), where);
+    if (type) assert.ok(byId.get(need).detail.options.some((o) => o.id === type), where);
+  };
+  for (const k of KNOWN) check(k, k.name);
+  for (const [brand, list] of Object.entries(BRAND_CHOICES)) for (const c of list) check(c, brand);
+  assert.equal(one('parle g').spec.type, 'glucose');
+  assert.equal(one('parle g biscuit').need, 'biscuits');
+  assert.equal(one('dettol soap', { brand: 'dettol' }).spec.type, 'bath');
+  assert.equal(one('pampers').hardLine, true);
+});
+
+test('a brand that spans several needs asks with the real choices', () => {
+  const it = item('amul', { brand: 'amul' });
+  const [r] = resolve([it]);
+  assert.equal(r.ask.text, 'Which amul product?');
+  assert.ok(ids(r).includes('milk') && ids(r).includes('butter'));
+  assert.equal(answer(it, 'butter').ask, null);
+  assert.equal(answer(it, 'milk').ask.about, 'detail');
+  assert.deepEqual(ids(one('parle', { brand: 'parle' })), ['biscuits', 'rusk', 'words', 'skip']);
+  assert.equal(one('sattu').need, 'sattu');
+  const d = item('dettol', { brand: 'dettol' });
+  assert.deepEqual(ids(resolve([d])[0]), ['soap', 'antiseptic', 'handwash', 'words', 'skip']);
+  assert.equal(answer(d, 'soap').spec.type, 'bath');
+});
+
+test('one shared word of a longer phrase is not a suggestion', () => {
+  for (const w of ['tomato soup', 'kala jamun', 'green pepper sauce', 'coconut oil']) {
+    assert.deepEqual(scoreName(w).candidates, [], w);
+  }
+  assert.equal(one('refined oil').need, 'oil');
+  assert.equal(one('refined tel').ask.about, 'detail');
+});
+
+test('a lot means unusual for a family of six', () => {
+  for (const [name, quantity, unit] of [['eggs', 24, 'pc'], ['atta', 25000, 'g'], ['banana', 24, 'pc'], ['water', 40000, 'ml'], ['toned milk', 12000, 'ml']]) {
+    assert.equal(one(name, { quantity, unit }).ask, null, name);
+  }
+  for (const [name, quantity, unit] of [['toned milk', 50000, 'ml'], ['hing', 1000, 'g'], ['coriander', 5000, 'g']]) {
+    assert.equal(one(name, { quantity, unit }).ask?.about, 'amount', name);
+  }
+});
+
+test('price point choices and normal pack fit the item', () => {
+  const choices = (name) => ids(one(name, { pricePoint: 20 })).slice(0, -1);
+  assert.deepEqual(choices('dhaniya'), ['qty:50g', 'qty:100g', 'qty:250g']);
+  assert.deepEqual(choices('paneer'), ['qty:100g', 'qty:250g', 'qty:500g']);
+  assert.deepEqual(choices('aloo'), ['qty:250g', 'qty:500g', 'qty:1000g']);
+  assert.deepEqual(choices('kala salt'), ['qty:50g', 'qty:100g', 'qty:250g']);
+  assert.equal(one('kala salt', { amountGiven: false }).quantity, 100);
 });

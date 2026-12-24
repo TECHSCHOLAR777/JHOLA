@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePack, packsNeeded, classify, buildOffers, feesFor, optimise } from '../public/lib/basket.js';
+import { parsePack, packsNeeded, buildOffers, feesFor, optimise } from '../public/lib/basket.js';
+import { fit } from '../lib/needs/fit.js';
 import { parseList } from '../lib/basket/parse.js';
 
 test('Hinglish list parsing', () => {
@@ -27,14 +28,14 @@ test('packs needed and match kinds', () => {
   const eggs = { name: 'eggs', quantity: 12, unit: 'pc' };
   assert.equal(packsNeeded(eggs, parsePack('6 pcs')), 2);
   const atta = { name: 'aashirvaad atta', quantity: 5000, unit: 'g', brand: 'aashirvaad' };
-  assert.equal(classify(atta, 'Aashirvaad Shudh Chakki Atta', parsePack('5 kg')), 'exact');
-  assert.equal(classify(atta, 'Aashirvaad Shudh Chakki Atta', parsePack('2 kg')), 'size_variant');
-  assert.equal(classify(atta, 'Fortune Chakki Fresh Atta', parsePack('5 kg')), 'substitute');
+  assert.equal(fit(atta, 'Aashirvaad Shudh Chakki Atta', parsePack('5 kg')).kind, 'exact');
+  assert.equal(fit(atta, 'Aashirvaad Shudh Chakki Atta', parsePack('2 kg')).kind, 'size_variant');
+  assert.equal(fit(atta, 'Fortune Chakki Fresh Atta', parsePack('5 kg')).kind, 'substitute');
 });
 
 test('no-substitute items drop substitutes', () => {
   const item = { id: 'a', name: 'amul butter', quantity: 100, unit: 'g', brand: 'amul', allowSubstitute: false };
-  const offers = buildOffers(item, 'blinkit', [{ name: 'Amul Butter', pack: '100 g', price: 58 }, { name: 'Mother Dairy Butter', pack: '100 g', price: 50 }]);
+  const offers = buildOffers(item, 'blinkit', [{ name: 'Amul Butter', pack: '100 g', price: 58 }, { name: 'Mother Dairy Butter', pack: '100 g', price: 50 }], fit);
   assert.equal(offers.length, 1);
   assert.equal(offers[0].productName, 'Amul Butter');
 });
@@ -115,7 +116,7 @@ test('multipacks count as pieces: "maggi 4" vs a 4 x 70 g pack buys 1 pack', () 
   assert.equal(packsNeeded(maggi, parsePack('70 g x 12')), 1);
   assert.equal(packsNeeded(maggi, parsePack('70 g')), 4);
   assert.equal(packsNeeded({ ...maggi, quantity: 6 }, parsePack('4 x 70 g')), 2);
-  const offers = buildOffers(maggi, 'zepto', [{ name: 'Maggi Masala Noodles', pack: '70 g', price: 14 }, { name: 'Maggi Masala Noodles', pack: '4 x 70 g', price: 52 }]);
+  const offers = buildOffers(maggi, 'zepto', [{ name: 'Maggi Masala Noodles', pack: '70 g', price: 14 }, { name: 'Maggi Masala Noodles', pack: '4 x 70 g', price: 52 }], fit);
   assert.equal(offers[0].packLabel, '4 x 70 g');
   assert.equal(offers[0].packs, 1);
   assert.equal(offers[0].lineCost, 52);
@@ -138,15 +139,15 @@ test('same product in another size competes on cost; unit price breaks ties', ()
   const offers = buildOffers(atta, 'blinkit', [
     { name: 'Aashirvaad Atta', pack: '5 kg', price: 260 },
     { name: 'Aashirvaad Atta', pack: '10 kg', price: 240 },
-  ]);
+  ], fit);
   assert.equal(offers[0].packLabel, '10 kg'); // ₹20 cheaper and more atta
   const close = buildOffers(atta, 'blinkit', [
     { name: 'Aashirvaad Atta', pack: '10 kg', price: 259.5 },
     { name: 'Aashirvaad Atta', pack: '5 kg', price: 260 },
-  ]);
+  ], fit);
   assert.equal(close[0].packLabel, '5 kg'); // under ₹1 apart: the exact size wins
   const eggs = { id: 'e', name: 'eggs', quantity: 1, unit: 'pc', allowSubstitute: true };
-  const tie = buildOffers(eggs, 'zepto', [{ name: 'Eggs', pack: '6 pcs', price: 60 }, { name: 'Eggs', pack: '12 pcs', price: 60 }]);
+  const tie = buildOffers(eggs, 'zepto', [{ name: 'Eggs', pack: '6 pcs', price: 60 }, { name: 'Eggs', pack: '12 pcs', price: 60 }], fit);
   assert.equal(tie[0].packLabel, '12 pcs');
 });
 

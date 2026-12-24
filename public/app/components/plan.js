@@ -69,13 +69,15 @@ export function Plan({ job }) {
 
   const drop = (id) => { setDropped((d) => (d.includes(id) ? d : [...d, id])); setSwapping(null); };
   const restore = (id) => setDropped((d) => d.filter((x) => x !== id));
-  const accept = (id) => setAccepted((x) => [...x, id]);
+  // A yes is for one product of one item, so it does not carry over to another one.
+  const yesKey = (id, app, o) => `${id}|${app}|${o?.productName}`;
+  const accept = (l) => setAccepted((x) => [...x, yesKey(l.itemId, l.app, l.offer)]);
   function swap(id, value) {
     const [app, k] = value.split('|');
     setPinned((x) => ({ ...x, [id]: app }));
     setChoice((x) => ({ ...x, [id]: { ...(x[id] || {}), [app]: Number(k) } }));
     if (onlyApps && !onlyApps.includes(app)) setOnlyApps(null);
-    setAccepted((x) => [...x, id]);
+    setAccepted((x) => [...x, yesKey(id, app, a.offers[id]?.[app]?.[Number(k)])]);
     setSwapping(null);
   }
   function reset() { setChoice({}); setPinned({}); setDropped([]); setOnlyApps(null); setAccepted([]); }
@@ -88,7 +90,9 @@ export function Plan({ job }) {
   }
 
   const lineOf = Object.fromEntries(p.lines.map((l) => [l.itemId, l]));
-  const odd = a.items.filter((it) => !dropped.includes(it.id) && !accepted.includes(it.id)
+  const said = (l) => !!l && accepted.includes(yesKey(l.itemId, l.app, l.offer));
+  const openSwap = p.lines.some((l) => l.offer.matchKind === 'substitute' && !said(l));
+  const odd = a.items.filter((it) => !dropped.includes(it.id) && !said(lineOf[it.id])
     && (!lineOf[it.id] || lineOf[it.id].offer.matchKind !== 'exact'));
   const oddIds = new Set(odd.map((i) => i.id));
   const notConnected = p.apps.filter((x) => { const acc = (accounts || []).find((y) => y.app === x); return accounts && (!acc?.connected || acc.expired); });
@@ -107,8 +111,9 @@ export function Plan({ job }) {
     setBusy(true); setErr('');
     const once = pin;
     setPin('');
-    const plan = { apps: p.apps, total: p.total, lines: p.lines.map((l) => ({ itemId: l.itemId, app: l.app, productName: l.offer.productName, packs: l.packs })) };
-    try { await answerJob(job.id, true, { plan, fees: baseFees }, once); } catch (e) {
+    const plan = { apps: p.apps, total: p.total, lines: p.lines.map((l) => ({ itemId: l.itemId, app: l.app, productName: l.offer.productName, packLabel: l.offer.packLabel, packs: l.packs })) };
+    const acceptedSwaps = p.lines.filter((l) => l.offer.matchKind === 'substitute' && said(l)).map((l) => l.itemId);
+    try { await answerJob(job.id, true, { plan, fees: baseFees, acceptedSwaps }, once); } catch (e) {
       if (e.code === 'over_limit' || e.code === 'avoid_item') setBlocked(e.data.message || e.message);
       else setErr(e.code === 'bad_pin' ? 'That PIN is not right.' : e.status === 409 ? 'This plan has closed. Go back to Basket and try again.' : e.message);
       setBusy(false);
@@ -144,7 +149,7 @@ export function Plan({ job }) {
             : html`<p class="tag-bad">Not found on any app.</p>`}
           ${swapping === it.id && html`<${SwapPicker} a=${a} it=${it} line=${l} onPick=${(v) => swap(it.id, v)} onClose=${() => setSwapping(null)} />`}
           <div class="row-btns">
-            ${l && html`<button class="btn small primary" onClick=${() => accept(it.id)}>Accept</button>`}
+            ${l && html`<button class="btn small primary" onClick=${() => accept(l)}>Accept</button>`}
             ${hasOptions(a, it.id) && html`<button class="btn small" onClick=${() => setSwapping(it.id)} aria-expanded=${swapping === it.id ? 'true' : 'false'}>Swap</button>`}
             <button class="btn small danger-ghost" onClick=${() => drop(it.id)}>Drop</button>
           </div>
@@ -202,14 +207,14 @@ export function Plan({ job }) {
       ${settings?.hasPin ? html`<label class="field"><span>Family PIN, to allow it this once</span>
           <input type="password" inputmode="numeric" autocomplete="off" maxlength="6" value=${pin}
             onInput=${(e) => setPin(e.currentTarget.value.replace(/\D/g, ''))} /></label>
-        <div class="actions"><button class="btn primary" onClick=${approve} disabled=${busy || pin.length < 4}>Allow once</button></div>`
+        <div class="actions"><button class="btn primary" onClick=${approve} disabled=${busy || openSwap || pin.length < 4}>Allow once</button></div>`
         : html`<p>Change the list, or ask your family to change the limit.</p>`}
     </div>`}
 
     <${ErrorNote} msg=${err} />
     <div class="sticky-bar">
       <${CancelButton} job=${job} disabled=${busy} />
-      <button class="btn primary big" onClick=${approve} disabled=${busy}>${busy ? 'Starting…' : 'Fill my carts'}</button>
+      <button class="btn primary big" onClick=${approve} disabled=${busy || openSwap}>${busy ? 'Starting…' : 'Fill my carts'}</button>
     </div>
   </section>`;
 }

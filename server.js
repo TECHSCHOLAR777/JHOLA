@@ -39,7 +39,7 @@ const { isSensitiveField } = await import('./lib/safety.js');
 const { order } = await import('./lib/chores/order.js');
 const { parseOrder } = await import('./lib/orderParse.js');
 const { ORDER_STORES, STORE_NAMES } = await import('./lib/stores.js');
-const { jhola, knownFees, cleanItems } = await import('./lib/basket/jhola.js');
+const { jhola, knownFees, cleanItems, unacceptedSwaps } = await import('./lib/basket/jhola.js');
 const { checkPlan, cleanLimits } = await import('./lib/limits.js');
 const { usuals, usualPrice, savings, freshOffers } = await import('./lib/household.js');
 const { parseList } = await import('./lib/basket/parse.js');
@@ -457,10 +457,19 @@ export function createApp(env = process.env, opts = {}) {
     res.status(403).json({ error: hit.message, code: hit.code });
     return false;
   }
+  // Consent, on the server's own offers and kinds: nothing sent by the browser says what a product is.
+  function swapsAccepted(req, res, job, data) {
+    if (job?.status !== 'awaiting_approval' || job.approval?.kind !== 'basket_plan') return true;
+    const { items, offers, apps } = job.approval;
+    const names = unacceptedSwaps({ plan: data.plan, offers, apps, items }, req.body.acceptedSwaps ?? data.acceptedSwaps);
+    if (!names.length) return true;
+    res.status(409).json({ error: `Please check ${names.join(', ')} first. It is not what you asked for.`, code: 'swap_not_accepted', items: names });
+    return false;
+  }
   app.post('/api/jobs/:id/approve', (req, res) => {
     const data = req.body.data && typeof req.body.data === 'object' ? req.body.data : {};
     const job = ownJob(req);
-    if (req.body.approved && !withinLimits(req, res, job, data)) return;
+    if (req.body.approved && !(swapsAccepted(req, res, job, data) && withinLimits(req, res, job, data))) return;
     const ok = !!job && jobs.answerApproval(req.params.id, !!req.body.approved, data);
     res.status(ok ? 200 : 409).json(ok ? { ok } : { ok, error: 'Nothing is waiting for an answer.', code: 'no_approval' });
   });

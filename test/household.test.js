@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { usuals, usualPrice, freshOffers, savings } from '../lib/household.js';
 import { buildOffers } from '../public/lib/basket.js';
+import { fit } from '../lib/needs/fit.js';
 
 const ist = (s) => Date.parse(`${s}+05:30`);
 const NOW = ist('2026-12-25T12:00:00');
@@ -13,7 +14,7 @@ function job({ id = 'j', at = NOW - 60e3, items = [item('a')], prices = { blinki
   const offers = {};
   items.forEach((it, i) => {
     offers[it.id] = {};
-    for (const [app, p] of Object.entries(prices)) offers[it.id][app] = p[i] == null ? [] : buildOffers(it, app, [{ name: it.name, pack: '5 kg', price: p[i] }]);
+    for (const [app, p] of Object.entries(prices)) offers[it.id][app] = p[i] == null ? [] : buildOffers(it, app, [{ name: it.name, pack: '5 kg', price: p[i] }], fit);
   });
   const apps = Object.keys(prices);
   return {
