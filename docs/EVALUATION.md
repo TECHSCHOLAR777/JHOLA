@@ -36,7 +36,7 @@ Five tasks were added after the first run. These scores are for the rule planner
 
 ## Controlled: new inputs
 
-The fairer test. 35 lists written after the code, by someone who did not build it.
+The fairer test. 35 lists written after the code by the reviewing agent, not the one that built it. Graded by hand.
 
 | | Old reader | New reader, first version |
 | --- | --- | --- |
@@ -54,7 +54,7 @@ One complete price check on live apps, 2026-10-14, two items, early version of t
 | --- | --- |
 | Apps that gave prices | **1 of 3**. Blinkit blocked the agent; Instamart returned no prices |
 | Agent steps | 64 (4, 23 and 37) |
-| Cost | $1.02 at $0.016 a step |
+| Cost, estimated | $1.02 (64 steps at $0.016) |
 | Time to a plan | 9.5 minutes |
 | Plan | ₹152 on Zepto: ₹74 of goods, ₹78 of fees |
 
