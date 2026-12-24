@@ -15,19 +15,9 @@ Read on 2026-12-25 from public pages. They show why a fixed formula cannot work.
 | Money now or later | Instant discount, or cashback weeks later |
 | Fees move | Zepto dropped its handling fee in November 2025; another shop's went from ₹5 to ₹13 within 2026 ([source](https://thehindubusinessline.com/companies/the-end-of-free-convenience-quick-commerce-platforms-raise-fees-as-focus-shifts-to-profitability/article71849684.ece)) |
 
-## One shape for every rule
+## Rules
 
-```js
-{ id, app: 'zepto', kind: 'percent' | 'flat' | 'free_delivery', value: 25, cap: 200, min: 599,
-  counts: { except: ['baby_food', 'milk'] },
-  needs: { bank: 'sbi', network: 'visa', type: 'debit', tier: ['platinum'], code: null, member: null, newUser: false },
-  when: 'now' | 'later', uses: { per: 'month', max: 1 }, stacks: false,
-  until: '2026-12-31', source, quote, seenAt, trust: 'billed' | 'official' | 'reported' }
-```
-
-- An agent or a text rule proposes it. Code checks it: known fields, sane numbers, a future date, and the `quote` must appear in the page text and contain the same numbers. Otherwise it is dropped.
-- `stacks` is false unless the text says so. An unclear exclusion means the item does not count.
-- `billed` was seen on a real cart bill. `official` is a shop or bank page. `reported` is anyone else and never enters a total.
+Every offer is written in the same language as every charge: [rules.md](rules.md). `trust` says how sure we are. `billed` was on a real cart bill. `official` is a shop or bank page. `reported` is anyone else and never enters a total. An offer stacks with another only if its text says so, and an unclear exclusion means the item does not count.
 
 ## Where offers come from
 

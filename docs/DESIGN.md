@@ -12,6 +12,7 @@ Read only what your task needs:
 | [design/understanding.md](design/understanding.md) | change how doubt, typos, details or questions work |
 | [design/flow.md](design/flow.md) | need a module boundary, data shape, route or job state |
 | [design/edge-cases.md](design/edge-cases.md) | write tests, or change how an item is read or matched |
+| [design/rules.md](design/rules.md) | change how a charge or discount is described, checked or added up (draft) |
 | [design/savings.md](design/savings.md) | change offers, discounts, cards or privacy of cards (draft) |
 | [design/optimiser.md](design/optimiser.md) | change how the list is split between carts (draft) |
 | [design/savings-flows.md](design/savings-flows.md) | change what the user sees around offers, splits and failures (draft) |

@@ -1,6 +1,6 @@
 # The basket optimiser
 
-Status: draft 1, 2026-12-25, waiting for adversarial review. Rules and cards: [savings.md](savings.md). What the user sees: [savings-flows.md](savings-flows.md).
+Status: draft 1, 2026-12-25, waiting for adversarial review. Charges and discounts: [rules.md](rules.md). Cards: [savings.md](savings.md). What the user sees: [savings-flows.md](savings-flows.md).
 
 ## The problem
 
@@ -48,7 +48,7 @@ A second fill costs money, so it happens at most once, only after a new yes, and
 
 - A **cart** is one order on one app. Each app starts with one. A second cart on the same app is tried only when its own rules allow a gain, up to 4 carts in all.
 - Each item goes to exactly one cart with one product and pack choice. An item of several packs may be split between carts.
-- Bill of a cart = goods + fees(goods, context) - discount(goods that count, card). Context is time, weather or demand fees seen, membership, and app address.
+- Bill of a cart = goods + every rule that applies, added or subtracted. No fee is named in the code.
 - Money is whole paise. No decimals.
 - Hard rules: every item available is bought; stock; accepted products only; avoided items; family limit; shop minimum; each offer's use limit across all carts.
 - Preference: an extra cart means an extra delivery, so it must save at least ₹20. The family can change that.
