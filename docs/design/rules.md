@@ -1,6 +1,6 @@
 # Charges and discounts as rules
 
-Status: draft 1, 2026-12-25, waiting for review. Replaces the fixed fee fields used today.
+Status: **frozen 2026-12-25** after [review](optimiser-review.md). Replaces the fixed fee fields used today.
 
 ## Why
 
@@ -13,8 +13,9 @@ Shops change charges without warning: a fee appears, disappears, or depends on r
   effect: 'add' | 'subtract',
   amount: { flat: 3000 } | { percent: 25, of: 'counted', cap: 20000 },
   when: [['goods', '<', 19900]],
-  except: ['baby_food'], uses: { per: 'month', max: 1 }, stacks: false,
-  paid: 'now' | 'later', until, quote, source, seenAt, trust }
+  slot: 'shop' | 'code' | 'card' | 'cashback', stacks: false,  // discounts only
+  except: ['baby_food'], uses: { per: 'month', max: 1 },
+  paid: 'now' | 'later', from, until, quote, source, seenAt, trust }
 ```
 
 Several bands are several rules. Two examples:
@@ -46,10 +47,10 @@ Closed on purpose, so an agent can describe a new charge but cannot invent behav
 | --- | --- |
 | Facts about the cart | `goods`, `counted` (goods that qualify), `after` (after shop discounts), `packs` |
 | Facts about the moment | `hour`, `weekday`, `date`, `demand` (rain or rush notice seen) |
-| Facts about the person | `member`, `bank`, `network`, `type`, `tier`, `code`, `used`, `firstOrder` |
+| Facts about the person | `member`, `bank`, `network`, `type`, `tier`, `product`, `payBy`, `channel`, `used`, `firstOrder` |
 | Comparisons | `=`, `!=`, `<`, `>=`, `in`. All must hold |
 
-Something it cannot say, such as "buy 2 get 1", is kept as text, shown to the person, and not counted. When the same kind turns up often, we extend the language, with a test.
+Something it cannot say, such as "buy 2 get 1", is kept as text, shown to the person, and not counted. The same goes for an offer with even one condition we cannot express. When the same kind turns up often, we extend the language, with a test.
 
 ### What real offers taught us
 
@@ -69,7 +70,7 @@ Pages also disagree. One says a Kotak offer runs to March 2027, the bank's own p
 
 ### What a rule means, exactly
 
-Settled by 29 bills worked out by hand in `test/fixtures/bills.js`, before the bill function exists.
+Settled by 31 bills worked out by hand in `test/fixtures/bills.js`, before the bill function exists.
 
 | Question | Answer |
 | --- | --- |
@@ -77,10 +78,10 @@ Settled by 29 bills worked out by hand in `test/fixtures/bills.js`, before the b
 | Tax on a charge | `tax: 18` beside the amount |
 | Kind of goods unknown | Does not count for an offer that leaves some kinds out |
 | Several cards | One card must meet every condition. Facts of two cards are never mixed |
-| Several offers | At most one per slot. Choose the set with the lowest bill, which may mean skipping a shop code to keep a bigger card offer |
+| Several offers | Automatic shop discounts (`slot: shop`) always apply. Of code, card and cashback, use the one that gives the lowest bill. Combine them only when each says `stacks`, and leave one out when that is cheaper |
 | Order | `after` is goods less the shop code. A line on `goods` ignores discounts; a shop that differs gets a rule on `after` |
 | Discount above the goods | Stops at the goods. Charges are still paid |
-| Card offers | Only in the "maybe" total. Cashback is in neither |
+| Codes and card offers | Only in the "maybe" total, because the person must do something and the shop may refuse. Cashback is in neither |
 | Last day | Counts until midnight in India |
 | Empty cart | No charges |
 
@@ -89,6 +90,7 @@ Settled by 29 bills worked out by hand in `test/fixtures/bills.js`, before the b
 | Step | Who | What |
 | --- | --- | --- |
 | Read | Agent or text rule | Proposes rules with the exact quote |
+| Trust | Code | The address we fetched decides: a fixed list of shop and bank sites is official, all else is only reported |
 | Check | Code | Known words only, sane amounts, date valid, every number in the rule is in the quote, quote is in the page |
 | Conflict | Code | Newer beats older and billed beats read, for the same label. If still unclear, take the one worse for the person |
 | Fit | Code | Which rules apply to this person, now. Card facts never leave the server |
