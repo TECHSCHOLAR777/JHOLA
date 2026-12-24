@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<aiml version="1.0.1">
+  <!-- Fixed answers only. A grocery list must never match: keep wildcards next to words no list uses. -->
+
+  <!-- greeting, thanks, goodbye -->
+  <category><pattern>HELLO</pattern><template>Namaste! Tell me your grocery list, or ask me how Jhola works.</template></category>
+  <category><pattern>HI</pattern><template><srai>HELLO</srai></template></category>
+  <category><pattern>NAMASTE</pattern><template><srai>HELLO</srai></template></category>
+  <category><pattern>नमस्ते</pattern><template><srai>HELLO</srai></template></category>
+  <category><pattern>THANKS</pattern><template><random><li>You are welcome.</li><li>Happy to help.</li></random></template></category>
+  <category><pattern>THANK YOU</pattern><template><srai>THANKS</srai></template></category>
+  <category><pattern>BYE</pattern><template>Bye! Take care.</template></category>
+
+  <!-- about Jhola -->
+  <category><pattern>WHAT CAN YOU DO</pattern><template>I check grocery prices on Blinkit, Zepto and Instamart, find the cheapest basket with fees, and fill your cart. You pay in the app.</template></category>
+  <category><pattern>KYA KAR SAKTE HO</pattern><template><srai>WHAT CAN YOU DO</srai></template></category>
+  <category><pattern>HOW DOES IT WORK</pattern><template>Write your list. I check the prices and show a plan. If you say yes, I fill the cart. You check it and pay in the app.</template></category>
+  <category><pattern>KAISE KAAM KARTA HAI</pattern><template><srai>HOW DOES IT WORK</srai></template></category>
+  <category><pattern>WHICH APPS</pattern><template>I use Blinkit, Zepto and Instamart.</template></category>
+  <category><pattern>IS IT SAFE</pattern><template>Jhola never pays. Nothing goes in a cart until you say yes. Never type your OTP, password or card number in this chat.</template></category>
+
+  <!-- pay or place the order: always refuse -->
+  <category><pattern>PAY</pattern><template>I cannot pay or place an order. Jhola only fills the cart. You check it and pay in the app.</template></category>
+  <category><pattern>PAY NOW</pattern><template><srai>PAY</srai></template></category>
+  <category><pattern>PAY FOR *</pattern><template><srai>PAY</srai></template></category>
+  <category><pattern>* PAY FOR ME</pattern><template><srai>PAY</srai></template></category>
+  <category><pattern>PLACE THE ORDER</pattern><template><srai>PAY</srai></template></category>
+  <category><pattern>* PLACE THE ORDER</pattern><template><srai>PAY</srai></template></category>
+  <category><pattern>ORDER KAR DO</pattern><template><srai>PAY</srai></template></category>
+  <category><pattern>PAY KAR DO</pattern><template><srai>PAY</srai></template></category>
+  <category><pattern>PAYMENT KAR DO</pattern><template><srai>PAY</srai></template></category>
+  <category><pattern>पेमेंट कर दो</pattern><template><srai>PAY</srai></template></category>
+
+  <!-- polite and question openers: retry without them (no match stays no match) -->
+  <category><pattern>PLEASE *</pattern><template><srai><star/></srai></template></category>
+  <category><pattern>HOW DO I *</pattern><template><srai><star/></srai></template></category>
+
+  <!-- secrets: never accept -->
+  <category><pattern>OTP</pattern><template>Please do not share your OTP, password, PIN or card number here. Type it only in the app itself.</template></category>
+  <category><pattern>OTP *</pattern><template><srai>OTP</srai></template></category>
+  <category><pattern>* OTP</pattern><template><srai>OTP</srai></template></category>
+  <category><pattern>* OTP *</pattern><template><srai>OTP</srai></template></category>
+  <category><pattern>PASSWORD *</pattern><template><srai>OTP</srai></template></category>
+  <category><pattern>* PASSWORD</pattern><template><srai>OTP</srai></template></category>
+  <category><pattern>* PASSWORD *</pattern><template><srai>OTP</srai></template></category>
+  <category><pattern>MY PIN *</pattern><template><srai>OTP</srai></template></category>
+  <category><pattern>* MY PIN *</pattern><template><srai>OTP</srai></template></category>
+  <category><pattern>CARD NUMBER *</pattern><template><srai>OTP</srai></template></category>
+  <category><pattern>* CARD NUMBER *</pattern><template><srai>OTP</srai></template></category>
+
+  <!-- address, connecting, cancelling -->
+  <category><pattern>DELIVERY ADDRESS</pattern><template>The delivery address is on the Family screen. Ask your family to add or change it there.</template></category>
+  <category><pattern>* ADDRESS</pattern><template><srai>DELIVERY ADDRESS</srai></template></category>
+  <category><pattern>CONNECT *</pattern><template>Open the Family screen and tap Connect next to the app. Log in inside that app window, then save.</template></category>
+  <category><pattern>CANCEL</pattern><template>Press Cancel on your list. If items are already in a cart, remove them in the app. A paid order can only be cancelled in the app.</template></category>
+  <category><pattern>CANCEL MY ORDER</pattern><template><srai>CANCEL</srai></template></category>
+</aiml>
