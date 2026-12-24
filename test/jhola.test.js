@@ -32,7 +32,9 @@ test('fee learning: a paid delivery above the threshold raises the threshold', (
 test('fee learning: surge fees are never saved; small-cart threshold learned', () => {
   const next = learnFees(RULES, { item_total: 80, delivery_fee: 30, surge_fee: 25, other_fees: 3, small_cart_fee: 15 });
   assert.equal(next.otherFees, 3);
-  assert.equal(JSON.stringify(next).includes('25'), false);
+  const { learnedAt, ...rules } = next; // the clock can contain any digits
+  assert.equal(Object.values(rules).includes(25), false);
+  assert.equal('surgeFee' in next || 'surge_fee' in next, false);
   assert.equal(next.smallCartFee, 15);
   assert.equal(next.smallCartThreshold, 99);
   assert.equal(learnFees(RULES, { item_total: 120, small_cart_fee: 25 }).smallCartThreshold, 121);
