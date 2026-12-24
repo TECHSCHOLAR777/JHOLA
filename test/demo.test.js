@@ -6,7 +6,7 @@ import path from 'node:path';
 
 process.env.JHOLA_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'jhola-demo-'));
 const { jhola } = await import('../lib/basket/jhola.js');
-const { parseList } = await import('../lib/basket/parse.js');
+const { readList } = await import('../lib/basket/read.js');
 const { optimise } = await import('../public/lib/basket.js');
 const { demoDeps, demoAccounts, setDemoDelay } = await import('../lib/demo.js');
 
@@ -31,9 +31,21 @@ function ctxFor(answer, signal) {
   return ctx;
 }
 
+// Read the way the app reads it, answering "any" (or "yes, these words") to each question.
+function readAnswered(text) {
+  const answers = {};
+  for (let i = 0; i < 5; i++) {
+    const items = readList({ text, answers });
+    const open = items.filter((it) => it.ask);
+    if (!open.length) return items;
+    for (const it of open) answers[it.id] = (it.ask.options.find((o) => /:any$/.test(o.id)) ?? it.ask.options[0]).id;
+  }
+  throw new Error('still asking after 5 rounds');
+}
+
 const run = async (text, answer = approve, signal) => {
   const ctx = ctxFor(answer, signal);
-  const items = parseList(text).map((it, i) => ({ ...it, id: `i${i}` }));
+  const items = readAnswered(text).map((it, i) => ({ ...it, id: `i${i}` }));
   return { ctx, items, out: await jhola(ctx, { items }, demoDeps) };
 };
 
@@ -63,7 +75,15 @@ test('common Hinglish items are found; unknown ones are unavailable, not mispric
   const { ctx, items } = await run('doodh 1 litre, dahi, bread, anda 12, atta 5kg, chawal, toor dal, cheeni, namak, tel, chai, maggi 4, makhan, pyaz, aloo, tamatar, dhaniya, kela 6, biskut, sabun, peanut butter, dragon fruit', () => ({ approved: false }));
   const { offers } = ctx.approvals[0];
   const none = items.filter((i) => !Object.values(offers[i.id]).some((l) => l.length)).map((i) => i.name);
-  assert.deepEqual(none, ['peanut butter', 'dragon fruit']);
+  assert.deepEqual(none, ['dragon fruit']);
+  // Plain butter may be shown for peanut butter, but only as a swap that needs a yes.
+  const swap = items.find((i) => i.name.includes('peanut'));
+  assert.ok(Object.values(offers[swap.id]).flat().every((o) => o.matchKind === 'substitute'));
+});
+
+test('a type the person chose, and Parle-G as glucose biscuits, are found as asked', async () => {
+  const { ctx, items } = await run('sugar 1 kg, everyday rice 5 kg, glucose biscuit 1', () => ({ approved: false }));
+  for (const it of items) assert.equal(ctx.approvals[0].offers[it.id].blinkit[0]?.matchKind, 'exact', it.name);
 });
 
 test('the out-of-stock item is missing on one app only', async () => {

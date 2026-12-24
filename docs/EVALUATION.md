@@ -14,7 +14,7 @@ Measured numbers only. Last updated 2026-12-25. Targets are marked as targets.
 
 | Measure | Result |
 | --- | --- |
-| Automated tests | 316 pass, up from 21 at the start of this work |
+| Automated tests | 323 pass, up from 21 at the start of this work |
 | Known package security problems | 0 (`npm audit`) |
 | CI | Node 22 and 24 on every push |
 
@@ -70,7 +70,9 @@ Made-up baskets. The goal is the lowest total with ₹20 for each extra cart.
 | 25 items, 3 shops | Proven best in 98%, typical time 16 ms, slowest 300 ms |
 | 25 items, 4 shops | Proven best in 98.7%, typical time 59 ms, slowest 300 ms |
 
-Repeat with `npm run eval:split`. Not yet used in the app, and no real bill has been through it.
+| The plan in the app, with pins, swaps and removed items | 648,270 lists, 0 wrong |
+
+Repeat with `npm run eval:split`. The app uses it since 2026-12-25. No real bill has been through it yet.
 
 ### Attacks on the money rules
 
