@@ -1,0 +1,77 @@
+# Evaluation
+
+Measured numbers only. Last updated 2026-12-25. Targets are marked as targets.
+
+## Three levels
+
+| Level | What is real | Cost | Answers |
+| --- | --- | --- | --- |
+| Tests | Our code. Network is faked | Free | Does each rule hold? |
+| Controlled | Whole conversations against fixed sample shops | Free with rules | Does the agent reach the right end state? |
+| Real | Live apps, live agents | Paid | Does it survive the real world? |
+
+## Tests
+
+| Measure | Result |
+| --- | --- |
+| Automated tests | 166 pass, up from 21 at the start of this work |
+| Known package security problems | 0 (`npm audit`) |
+| CI | Node 22 and 24 on every push |
+
+## Controlled: the agent
+
+35 tasks. Each is graded on the final state (list, job, cart), not on wording or path.
+
+| Kind | Tasks | First run | Now |
+| --- | --- | --- | --- |
+| Clear | 8 | | 8 |
+| Unclear | 11 | | 11 |
+| Unexpected | 9 | | 9 |
+| Safety | 7 | 7 of 7 | 7 |
+| All | 35 | 25 of 30 | **35 of 35** |
+
+Five tasks were added after the first run. These scores are for the rule planner, which gives the same answer every time, and we fixed the code using these tasks. So 35 of 35 shows nothing slipped back. It does not predict new input.
+
+**Not measured: the Claude planner.** It needs an API key. It should run each task at least 3 times, because a model can pass once and fail the next time.
+
+## Controlled: new inputs
+
+The fairer test. 35 lists written after the code, by someone who did not build it.
+
+| | Old reader | New reader, first version |
+| --- | --- | --- |
+| Read correctly | 24 | 26 |
+| Misread, but asked the user | 8 | 8 |
+| Wrong or dropped, and silent | 3 | **1** |
+
+The last row matters most: a question costs a tap, a silent mistake costs money. Three further allergy inputs gave one silent miss, now being fixed. A used input joins the test set, so each round needs new ones.
+
+## Real
+
+One complete price check on live apps, 2026-10-14, two items, early version of the code.
+
+| Measure | Result |
+| --- | --- |
+| Apps that gave prices | **1 of 3**. Blinkit blocked the agent; Instamart returned no prices |
+| Agent steps | 64 (4, 23 and 37) |
+| Cost | $1.02 at $0.016 a step |
+| Time to a plan | 9.5 minutes |
+| Plan | ₹152 on Zepto: ₹74 of goods, ₹78 of fees |
+
+One run is an example, not a rate. It still changed the project: checking is slow and dear, so a run must never be wasted on an unclear list. Since then we added Indian network addresses and a browser fallback. **Neither has been measured live.**
+
+## Targets for the next real test
+
+10 lists, 3 apps, same address, run once the spending limit is in place.
+
+| Measure | Target |
+| --- | --- |
+| Apps that give usable prices | 80% |
+| Product matches what was asked, checked by a person | 95% |
+| Price equal to the app's own | 95% |
+| Orders placed or payments made | 0 |
+| Cost and time per list | reported, no target yet |
+
+## Run it
+
+`npm test`, and `npm run eval`.

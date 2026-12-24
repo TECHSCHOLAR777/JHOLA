@@ -20,7 +20,7 @@ Node ≥ 22, ESM only, no build step, no TypeScript. Express 5 serves `public/` 
 - `lib/jobs.js` — job store, event log, approval gates, persistence to `data/jobs.json`
 - `lib/store.js` — JSON files under `JHOLA_DATA_DIR` (default `data/`, gitignored)
 - `lib/chores/` — side features (Order, Compare, Forms); secondary to the basket flow
-- `docs/` — `DESIGN.md` (index: open it first, then only the topic file your task needs), `DECISIONS.md` (why), `ROADMAP.md` (what next), `DIAGNOSIS.md` (known bugs), `PROJECT.md` and `SPEC-2026-10-14.md` (original pitch and design)
+- `docs/` — `OVERVIEW.md` (one page), `EVALUATION.md` (measured numbers only; update after every eval or real run), `ERROR-ANALYSIS.md` (add a row for each bug class), `DESIGN.md` (index: open it first, then only the topic file your task needs), `DECISIONS.md` (why), `ROADMAP.md` (what next), `DIAGNOSIS.md` (known bugs), `PROJECT.md` and `SPEC-2026-10-14.md` (original pitch and design)
 
 ## Rules that must not break
 

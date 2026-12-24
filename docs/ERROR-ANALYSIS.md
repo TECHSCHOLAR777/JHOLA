@@ -1,0 +1,52 @@
+# Error analysis
+
+What went wrong, why, and what now stops it.. Every "fixed" row has a test.
+
+## Understanding
+
+| Input | What happened | Cause | Now |
+| --- | --- | --- | --- |
+| "doodh nahi chahiye" | Bought milk | Negation was ignored | Fixed |
+| "1 kg 500 g aloo" | 50 kg | The two amounts were glued together | Fixed |
+| "cerelac stage 2" | Two packs of baby food | Every number was a count | In step 1 |
+| "milk but not amul" | Bought Amul | Brand found, "not" lost | In step 1 |
+| "peanut, gluten allergy" | Peanut on the list | List split before the limit was read | In step 1 |
+
+**Lesson:** amounts, names and limits must be separate fields. A later stage cannot repair a wrong count.
+
+## Matching products
+
+| Case | What happened | Cause | Now |
+| --- | --- | --- | --- |
+| "milk" and Dairy Milk chocolate | Counted as exact | Shared words | Step 2 |
+| Bengali "sugar" and a detergent | Counted as exact | Letters it could not read were dropped, so nothing was left to disagree | Step 2 |
+| "maggi 4" and a pack of 4 | Bought 4 packs | Pack count ignored | Fixed |
+
+**Lesson:** "nothing to compare" must mean no, not yes.
+
+## Safety
+
+| Case | What happened | Cause | Now |
+| --- | --- | --- | --- |
+| A CVV typed in chat | Could reach the model | No check before sending | Fixed in chat; other boxes in step 4 |
+| `order_placed: "true"` as text | Order alarm stayed silent | Only the value `true` was checked | Fixed |
+| "No order was placed" | False alarm | Matched the words, not the meaning | Fixed |
+| A substitute nobody accepted | Server allowed it | The rule was only on the screen | Step 2 |
+
+**Lesson:** a rule that lives only on the screen is not a rule.
+
+## Money and reliability
+
+| Case | What happened | Cause | Now |
+| --- | --- | --- | --- |
+| Network error while opening a browser | May be billed twice | All calls were retried alike | Step 1 |
+| Crash during a check | Agents keep running | Run ids were only in memory | Step 1 |
+| Side features | Spent outside the basket rules | Each had its own door | Step 1 |
+
+**Lesson:** count and limit money at the one place it leaves.
+
+## Our own process
+
+- **A test that failed by the clock.** It looked for "25" anywhere in saved data, which includes the time. For about 100 seconds at a time it failed, and turned CI red twice. We froze the clock at that moment, saw the old test fail, and fixed it.
+- **A design that looked finished.** An independent review of the first draft gave 23 findings, 5 of them blockers. See the [review](DESIGN-REVIEW.md).
+- **A perfect score that proved little.** Evals said 35 of 35 while new inputs still broke the reader. That is why new inputs are reported apart. See [evaluation](EVALUATION.md).
