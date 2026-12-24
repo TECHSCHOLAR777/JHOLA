@@ -47,7 +47,8 @@ Only the steps with double sides cost money. They use TinyFish web agents.
 | Chat, usuals, family limits, price reuse, voice, demo mode | Built |
 | Better reading, typo confidence, daily spending limit | Built and tested; questions reach the screens in steps 3 and 5 |
 | Right product, no swap without a yes | Built and tested |
-| One gate for every start | Next, step 3 |
+| One gate for every start | Built and tested |
+| Official shop connections | Built, tested on pretend shops. Needs one real sign-in |
 | Best split across carts, discounts, card offers | Designed, under review. Today's simpler solver misses the best plan in 14% of test baskets |
 | New screens, more languages | Designed, steps 5 and 6 |
 

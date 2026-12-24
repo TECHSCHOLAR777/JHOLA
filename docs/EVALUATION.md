@@ -14,7 +14,7 @@ Measured numbers only. Last updated 2026-12-25. Targets are marked as targets.
 
 | Measure | Result |
 | --- | --- |
-| Automated tests | 264 pass, up from 21 at the start of this work |
+| Automated tests | 301 pass, up from 21 at the start of this work |
 | Known package security problems | 0 (`npm audit`) |
 | CI | Node 22 and 24 on every push |
 
@@ -57,6 +57,16 @@ A question costs a tap, a silent mistake costs money, so the first number comes 
 Between rounds 2 and 3 we added missing names one by one. It hardly helped on new lists. Before round 4 we changed the rule: an unknown word is searched as written and marked, and only near matches and risky items ask.
 
 A used input joins the test set, so each round needs new ones.
+
+### Attacks on the money rules
+
+| Attack | Got through |
+| --- | --- |
+| 12 unclear or forged lists trying to start a paid check | **0** |
+| 28 tries to reach checkout, payment, address or renamed shop actions | **0** |
+| 6 cart changes with a missing or fake yes | **0** |
+
+Tried by the reviewer, not the builder. The shop part is tested against pretend servers, not yet a real one.
 
 ### Typos
 
