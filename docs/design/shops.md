@@ -8,7 +8,7 @@ Jhola was designed to drive each shop's website with a web agent. All three shop
 
 | Shop | Official way | Seen by us |
 | --- | --- | --- |
-| Instamart | A server with search, cart, coupon and bill tools ([docs](https://mcp.swiggy.com/builders/docs/reference/instamart/)) | Server answers, sign-in details published |
+| Instamart | A server with search, cart and bill tools, no coupon tool ([docs](https://mcp.swiggy.com/builders/docs/reference/instamart/)) | Server answers, sign-in details published |
 | Zepto | A server with search and cart tools ([readme](https://github.com/zeptonow/mcp)) | Server answers. Cart and checkout are separate permissions |
 | Blinkit | Tools inside its web page ([guide](https://blinkit.com/llms.txt)) | Guide only. We have not seen the tools run |
 
@@ -47,12 +47,12 @@ The rest of Jhola does not know which way is used.
 
 ```js
 shop.search(items, address)   // products: id, name, pack, price, stock, sponsored
-shop.price(lines, address)    // the shop's own bill: [{ label, amount }], toPay, coupons
+shop.price(lines, address)    // the shop's own bill: [{ label, amount }], toPay, coupons (null = not known)
 shop.fill(lines, address)     // only after approval
 shop.can                      // { search, price, fill, guest }
 ```
 
-`shop.price` is the big gain. The shop itself lists each charge and coupon, so rules come from real bills, not articles.
+`shop.price` is the big gain. The shop itself lists each charge and discount line on the bill, so rules come from real bills, not articles.
 
 ## Reading and solving take turns
 
@@ -71,7 +71,7 @@ At most 3 rounds. The result is a plan whose bills came from the shops.
 
 ## Safety
 
-- Only these actions are ever callable: search, read addresses, read cart, read coupons, and after approval change cart and apply a coupon. The list is in code, and anything else is refused before it is sent.
+- Only these actions are ever callable: search, read addresses, read cart, and after approval change cart. The list is in code, and anything else is refused before it is sent.
 - **Checkout, payment, order confirmation and address changes are not on it.** On Instamart checkout places a real order. The older readme says such orders cannot be cancelled.
 - On Zepto we ask for catalogue and cart permission, never checkout.
 - New or changed tools from a shop are ignored until a person adds them.
