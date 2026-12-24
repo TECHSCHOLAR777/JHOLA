@@ -28,10 +28,8 @@ export function Plan({ job }) {
 
   const r = useMemo(() => optimise({ items: a.items, offers: a.offers, fees: baseFees, apps: a.apps, choice, pinned, dropped, onlyApps }),
     [a, baseFees, choice, pinned, dropped, onlyApps]);
-  // optimise() only honours a pin inside combos that contain that app; the user's swap must win.
-  const p = useMemo(() => r.plans.find((pl) => Object.entries(pinned).every(([id, app]) =>
-    dropped.includes(id) || pl.lines.find((l) => l.itemId === id)?.app === app)) || r.best, [r, pinned, dropped]);
-  const savings = r.bestSingle && p ? +(r.bestSingle.total - p.total).toFixed(2) : 0;
+  const p = r.best;
+  const savings = r.savings ?? 0;
   const itemById = Object.fromEntries(a.items.map((i) => [i.id, i]));
 
   const [usual, setUsual] = useState({});
@@ -130,6 +128,7 @@ export function Plan({ job }) {
       <p>on ${joinNames(p.apps.map(appName))}, delivery and other fees included.
         ${single && single.apps.join() !== p.apps.join() ? ` Only ${appName(single.apps[0])} would be ${rs(single.total)}.` : ''}
         ${!single && p.apps.length > 1 ? ' No single app has everything.' : ''}</p>
+      ${!p.proven && html`<p class="muted">This is the cheapest I found.</p>`}
       ${p.missing.length > 0 && html`<p class="muted">${plural(p.missing.length, 'item')} not found on any app.</p>`}
       ${a.expiresAt && html`<p class="muted small">Please decide by ${new Date(a.expiresAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}. After that I cancel and nothing goes in a cart.</p>`}
     </div>

@@ -1,11 +1,11 @@
 // Jhola basket maths — shared by the server and the browser (so swaps, drops
 // and "force one app" re-plan instantly on the page). Pure functions only.
+// Bills are added up by bill.js and carts chosen by split.js, both in whole paise.
+import { billCart } from './bill.js';
+import { splitBasket } from './split.js';
 
 export const APPS = ['blinkit', 'zepto', 'instamart'];
 export const APP_NAMES = { blinkit: 'Blinkit', zepto: 'Zepto', instamart: 'Instamart' };
-// Tie-breaker only (two plans within ₹5): approximate Play Store ratings.
-export const APP_RATING = { blinkit: 4.6, zepto: 4.5, instamart: 4.3 };
-
 // "500 ml", "1 kg", "4 x 70 g", "70 g x 4", "6 pcs", "Pack of 2", "1 pack (12 pieces)", "1 L"
 export function parsePack(text = '') {
   const s = String(text).toLowerCase().replace(/,/g, '');
@@ -80,38 +80,42 @@ export function buildOffers(item, app, results, judge) {
     .sort(compareOffers);
 }
 
+const paise = (rupees) => Math.round((Number(rupees) || 0) * 100);
+
+// Today's fee table as charge rules. A free delivery line of zero, or none, means delivery is always charged.
+function feeRules(fees = {}) {
+  const add = (id, amount, below) => (paise(amount) > 0
+    ? [{ id, effect: 'add', amount: { flat: paise(amount) }, when: below ? [['goods', '<', paise(below)]] : [] }]
+    : []);
+  return [
+    ...add('delivery', fees.deliveryFee, fees.freeDeliveryAbove),
+    ...add('smallCart', fees.smallCartThreshold ? fees.smallCartFee : 0, fees.smallCartThreshold),
+    ...add('handling', fees.handlingFee),
+    ...add('other', fees.otherFees),
+  ];
+}
+
+/** One cart's bill in rupees, from the cost of each line. `total` is the fees alone, `toPay` everything. */
+export function billFor(fees, costs) {
+  const bill = billCart(costs.map((c) => ({ price: paise(c) })), feeRules(fees));
+  const fee = Object.fromEntries(bill.sure);
+  const rupees = (id) => (fee[id] || 0) / 100;
+  return {
+    subtotal: bill.goods / 100,
+    delivery: rupees('delivery'), handling: rupees('handling'), smallCart: rupees('smallCart'), other: rupees('other'),
+    total: (bill.toPay - bill.goods) / 100,
+    toPay: bill.toPay / 100,
+  };
+}
+
 // Fees an app charges on a given item subtotal.
-export function feesFor(rules = {}, subtotal = 0) {
-  if (subtotal <= 0) return { delivery: 0, handling: 0, smallCart: 0, other: 0, total: 0 };
-  const delivery = rules.freeDeliveryAbove && subtotal >= rules.freeDeliveryAbove ? 0 : (rules.deliveryFee || 0);
-  const smallCart = rules.smallCartThreshold && subtotal < rules.smallCartThreshold ? (rules.smallCartFee || 0) : 0;
-  const handling = rules.handlingFee || 0;
-  const other = rules.otherFees || 0;
-  return { delivery, handling, smallCart, other, total: delivery + handling + smallCart + other };
-}
-
-function* subsets(arr) {
-  for (let mask = 1; mask < 1 << arr.length; mask++) yield arr.filter((_, i) => mask & (1 << i));
-}
-
-function evaluate(assign, pickFor, fees) {
-  const byApp = {};
-  for (const [itemId, app] of Object.entries(assign)) {
-    const o = pickFor(itemId, app);
-    byApp[app] = (byApp[app] || 0) + o.lineCost;
-  }
-  let total = 0;
-  const feesByApp = {};
-  for (const [app, sub] of Object.entries(byApp)) {
-    const f = feesFor(fees[app], sub);
-    feesByApp[app] = { subtotal: +sub.toFixed(2), ...f };
-    total += sub + f.total;
-  }
-  return { total: +total.toFixed(2), feesByApp };
+export function feesFor(fees, subtotal = 0) {
+  const { delivery, handling, smallCart, other, total } = billFor(fees, subtotal > 0 ? [subtotal] : []);
+  return { delivery, handling, smallCart, other, total };
 }
 
 /**
- * Cheapest way to buy the whole list.
+ * Cheapest way to buy the whole list: most items, then lowest bills plus ₹20 for each extra cart.
  * offers:  { [itemId]: { [app]: Offer[] } }   (ranked, best first)
  * choice:  { [itemId]: { [app]: index } }      user's swap per item/app (else the best offer)
  * pinned:  { [itemId]: app }                  user forced an item to an app
@@ -126,59 +130,38 @@ export function optimise({ items, offers, fees = {}, apps = APPS, choice = {}, p
     const idx = choice[itemId]?.[app];
     return idx != null ? list[idx] : bestOffer(list);
   };
-  const has = (itemId, app) => !!pickFor(itemId, app);
   const pool = (onlyApps?.length ? onlyApps : apps).filter((a) => apps.includes(a));
+  const rules = Object.fromEntries(pool.map((a) => [a, feeRules(fees[a])]));
 
-  const plans = [];
-  for (const combo of subsets(pool)) {
-    const assign = {};
-    for (const it of live) {
-      const pin = pinned[it.id];
-      const cands = pin && combo.includes(pin) && has(it.id, pin) ? [pin] : combo.filter((a) => has(it.id, a));
-      if (!cands.length) continue;
-      assign[it.id] = cands.reduce((b, a) => (pickFor(it.id, a).lineCost < pickFor(it.id, b).lineCost ? a : b));
-    }
-    if (!combo.every((a) => Object.values(assign).includes(a))) continue; // an unused app = a smaller combo
-    let cur = evaluate(assign, pickFor, fees);
-    // Local search: move single items (to cross small-cart / free-delivery thresholds), or empty an app entirely.
-    for (let round = 0, improved = true; improved && round < 20; round++) {
-      improved = false;
-      for (const it of live) {
-        if (!assign[it.id] || pinned[it.id]) continue;
-        for (const a of combo) {
-          if (a === assign[it.id] || !has(it.id, a)) continue;
-          const trial = { ...assign, [it.id]: a };
-          const ev = evaluate(trial, pickFor, fees);
-          if (ev.total < cur.total - 0.01) { Object.assign(assign, trial); cur = ev; improved = true; }
-        }
-      }
-    }
-    const used = [...new Set(Object.values(assign))];
-    const covered = Object.keys(assign).length;
-    const rating = used.reduce((s, a) => s + (APP_RATING[a] || 4), 0) / used.length;
-    plans.push({
-      apps: used.sort((a, b) => APPS.indexOf(a) - APPS.indexOf(b)),
-      lines: live.filter((i) => assign[i.id]).map((i) => ({ itemId: i.id, app: assign[i.id], offer: pickFor(i.id, assign[i.id]), packs: pickFor(i.id, assign[i.id]).packs })),
-      missing: live.filter((i) => !assign[i.id]).map((i) => i.id),
-      feesByApp: cur.feesByApp, total: cur.total, covered, rating,
+  const solve = (carts, pins) => {
+    const at = (id) => {
+      const pin = pins[id];
+      const open = pin && carts.includes(pin) && pickFor(id, pin) ? [pin] : carts;
+      return Object.fromEntries(open.flatMap((a) => (pickFor(id, a) ? [[a, paise(pickFor(id, a).lineCost)]] : [])));
+    };
+    const split = splitBasket({ items: live.map((i) => ({ id: i.id, at: at(i.id) })), rules, apps: carts, maxCarts: 3 });
+    const appOf = new Map(Object.entries(split.carts).flatMap(([app, ids]) => ids.map((id) => [id, app])));
+    if (!appOf.size) return null;
+    const lines = live.filter((i) => appOf.has(i.id)).map((i) => {
+      const offer = pickFor(i.id, appOf.get(i.id));
+      return { itemId: i.id, app: appOf.get(i.id), offer, packs: offer.packs };
     });
-  }
-  // Dedupe (a pair can collapse to a single app after local search).
-  const seen = new Set();
-  const uniq = plans.filter((p) => { const k = p.lines.map((l) => `${l.itemId}:${l.app}`).join('|'); if (seen.has(k)) return false; seen.add(k); return true; });
-  // Strict, transitive order: most items covered, then cheapest, then fewer apps.
-  const key = (p) => p.lines.map((l) => `${l.itemId}:${l.app}`).join('|');
-  uniq.sort((a, b) => b.covered - a.covered || a.total - b.total || a.apps.length - b.apps.length || key(a).localeCompare(key(b)));
-  // Tie rule: among plans within ₹5 of the cheapest full plan, take the better-rated
-  // apps. Measured against the cheapest plan (not pairwise), so the order is stable.
-  if (uniq.length > 1) {
-    const top = uniq[0];
-    const near = uniq.filter((p) => p.covered === top.covered && p.total - top.total <= 5);
-    const pick = near.reduce((b, p) => (p.rating > b.rating ? p : b), near[0]);
-    if (pick !== top) { uniq.splice(uniq.indexOf(pick), 1); uniq.unshift(pick); }
-  }
-  const best = uniq[0] || null;
-  const singles = uniq.filter((p) => p.apps.length === 1 && best && p.covered === best.covered).sort((a, b) => a.total - b.total);
-  const bestSingle = singles[0] || null;
-  return { best, bestSingle, savings: best && bestSingle ? +(bestSingle.total - best.total).toFixed(2) : null, plans: uniq };
+    const used = APPS.filter((a) => split.carts[a]);
+    const feesByApp = Object.fromEntries(used.map((a) => {
+      const { toPay, ...bill } = billFor(fees[a], lines.filter((l) => l.app === a).map((l) => l.offer.lineCost));
+      return [a, bill];
+    }));
+    return { apps: used, lines, missing: split.missing, feesByApp, total: split.toPay / 100, covered: lines.length, proven: split.proven };
+  };
+
+  const best = solve(pool, pinned);
+  // The best one app that has as many items. Pins do not apply to it: it is the other way to shop.
+  const singles = best ? pool.map((a) => solve([a], {})).filter((p) => p?.covered === best.covered) : [];
+  const bestSingle = singles.sort((a, b) => a.total - b.total)[0] || null;
+  return {
+    best, bestSingle,
+    savings: best && bestSingle ? (paise(bestSingle.total) - paise(best.total)) / 100 : null,
+    plans: best ? [best, ...singles.filter((p) => p.apps.join() !== best.apps.join())] : [],
+    proven: best?.proven ?? true,
+  };
 }

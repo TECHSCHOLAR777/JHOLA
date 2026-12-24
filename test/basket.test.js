@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { parsePack, packsNeeded, buildOffers, feesFor, optimise } from '../public/lib/basket.js';
 import { fit } from '../lib/needs/fit.js';
 import { parseList } from '../lib/basket/parse.js';
+import { checkPlan } from '../lib/limits.js';
 
 test('Hinglish list parsing', () => {
   const items = parseList('doodh 2 packet, atta 5kg, maggi 4, dhaniya');
@@ -103,11 +104,11 @@ test('missing items, forced app and dropped items', () => {
   assert.deepEqual(dropped.best.apps, ['zepto']);
 });
 
-test('ties within ₹5 go to the better-rated app', () => {
+test('the lowest total wins, however small the difference', () => {
   const items = [{ id: 'a' }];
   const offers = { a: { blinkit: [offer('blinkit', 'a', 302)], instamart: [offer('instamart', 'a', 300)] } };
   const r = optimise({ items, offers, fees: FEES, apps: ['blinkit', 'instamart'] });
-  assert.deepEqual(r.best.apps, ['blinkit']);
+  assert.deepEqual(r.best.apps, ['instamart']);
 });
 
 test('multipacks count as pieces: "maggi 4" vs a 4 x 70 g pack buys 1 pack', () => {
@@ -151,15 +152,72 @@ test('same product in another size competes on cost; unit price breaks ties', ()
   assert.equal(tie[0].packLabel, '12 pcs');
 });
 
-test('tie rule is stable: input order does not change the winner', () => {
+test('input order of apps does not change the winner', () => {
   const items = [{ id: 'a' }];
-  // Three single-app plans, each within ₹5 of the next but instamart ≥ ₹5 from zepto.
-  const offers = { a: { zepto: [offer('zepto', 'a', 300)], blinkit: [offer('blinkit', 'a', 304)], instamart: [offer('instamart', 'a', 297)] } };
-  const winners = new Set();
+  const offers = { a: { zepto: [offer('zepto', 'a', 300)], blinkit: [offer('blinkit', 'a', 300)], instamart: [offer('instamart', 'a', 300)] } };
   for (const apps of [['blinkit', 'zepto', 'instamart'], ['instamart', 'zepto', 'blinkit'], ['zepto', 'instamart', 'blinkit']]) {
-    winners.add(optimise({ items, offers, fees: FEES, apps }).best.apps.join());
+    assert.deepEqual(optimise({ items, offers, fees: FEES, apps }).best.apps, ['blinkit']);
   }
-  assert.equal(winners.size, 1);
-  // Cheapest is instamart 297; blinkit 304 is ₹7 away (not a tie); zepto 300 is within ₹5 and rated higher.
-  assert.deepEqual([...winners], ['zepto']);
+});
+
+const NO_FEES = {};
+const two = (a, b) => ({ items: [{ id: 'a' }, { id: 'b' }], fees: NO_FEES, apps: ['blinkit', 'zepto'], offers: {
+  a: { blinkit: [offer('blinkit', 'a', a[0])], zepto: [offer('zepto', 'a', a[1])] },
+  b: { blinkit: [offer('blinkit', 'b', b[0])], zepto: [offer('zepto', 'b', b[1])] },
+} });
+
+test('a second cart has to save more than ₹20', () => {
+  const small = optimise(two([100, 115], [115, 100]));
+  assert.deepEqual(small.best.apps, ['blinkit']);
+  assert.equal(small.savings, 0);
+  const worth = optimise(two([100, 125], [125, 100]));
+  assert.deepEqual(worth.best.apps, ['blinkit', 'zepto']);
+  assert.equal(worth.best.total, 200);
+  assert.equal(worth.savings, 25); // plain money: the ₹20 is not taken off it
+  assert.equal(worth.proven, true);
+});
+
+test('a pin is honoured although it costs more', () => {
+  const request = two([100, 300], [100, 300]);
+  const r = optimise({ ...request, pinned: { a: 'zepto' } });
+  assert.equal(r.best.lines.find((l) => l.itemId === 'a').app, 'zepto');
+  assert.equal(r.best.total, 400);
+  assert.equal(r.bestSingle.total, 200);
+});
+
+test('a chosen product is the one that is priced', () => {
+  const offers = { a: { blinkit: [offer('blinkit', 'a', 100), { ...offer('blinkit', 'a', 180), productName: 'dear' }] } };
+  const r = optimise({ items: [{ id: 'a' }], offers, fees: FEES, apps: ['blinkit'], choice: { a: { blinkit: 1 } } });
+  assert.equal(r.best.lines[0].offer.productName, 'dear');
+  assert.equal(r.best.total, 214);
+});
+
+test('an app that has only some items still takes the ones only it has', () => {
+  const items = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  const offers = { a: { blinkit: [offer('blinkit', 'a', 300)], zepto: [offer('zepto', 'a', 200)] }, b: { blinkit: [offer('blinkit', 'b', 90)] }, c: {} };
+  const r = optimise({ items, offers, fees: FEES, apps: ['blinkit', 'zepto'] });
+  assert.equal(r.best.covered, 2);
+  assert.deepEqual(r.best.missing, ['c']);
+  assert.equal(r.best.lines.find((l) => l.itemId === 'b').app, 'blinkit');
+  assert.equal(r.bestSingle.apps[0], 'blinkit'); // zepto does not have as many items
+  assert.equal(optimise({ items: [items[2]], offers, fees: FEES }).best, null);
+});
+
+test('paise do not drift, and the server adds up the same total as the screen', () => {
+  const items = [{ id: 'a', name: 'atta' }, { id: 'b', name: 'rice' }, { id: 'c', name: 'salt' }];
+  const offers = Object.fromEntries(items.map((it) => [it.id, { blinkit: [offer('blinkit', it.id, 33.35)] }]));
+  const request = { items, offers, apps: ['blinkit'], fees: { blinkit: { deliveryFee: 30, freeDeliveryAbove: 100.05, handlingFee: 2.1 } } };
+  const { best } = optimise(request);
+  assert.equal(best.total, 102.15); // exactly on the free delivery line
+  assert.equal(best.feesByApp.blinkit.subtotal, 100.05);
+  assert.equal(best.feesByApp.blinkit.delivery, 0);
+  assert.equal(optimise(JSON.parse(JSON.stringify(request))).best.total, best.total);
+  const limit = (maxTotal) => checkPlan({ plan: { lines: best.lines.map((l) => ({ itemId: l.itemId, app: l.app, productName: l.offer.productName, packs: l.packs })) }, offers, fees: request.fees, apps: request.apps, items, limits: { maxTotal, avoid: [] } });
+  assert.equal(limit(102.15), null);
+  assert.equal(limit(102.14).code, 'over_limit');
+});
+
+test('a free delivery line of zero or none means delivery is always charged', () => {
+  for (const line of [0, undefined]) assert.equal(feesFor({ deliveryFee: 30, freeDeliveryAbove: line }, 5000).total, 30);
+  assert.deepEqual(feesFor({ deliveryFee: 30, freeDeliveryAbove: 199, otherFees: 3 }, 199), { delivery: 0, handling: 0, smallCart: 0, other: 3, total: 3 });
 });
