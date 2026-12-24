@@ -106,9 +106,18 @@ test('a line that cannot be split safely asks', () => {
   asks('doodh 1 packet chocolate 2', /more than one item/i);
 });
 
-test('clamped amounts name the amount used', () => {
-  assert.equal(asks('doodh 1000 packet', /50 L/).quantity, 50000);
-  assert.equal(asks('maggi 100 packet', /30/).quantity, 30);
+test('an amount is never capped: what was said is kept', () => {
+  assert.deepEqual(all('doodh 1000 packet'), [['milk', 500000, 'ml']]);
+  assert.deepEqual(all('maggi 100 packet'), [['maggi', 100, 'pc']]);
+  assert.deepEqual(all('3 darjan ande'), [['eggs', 36, 'pc']]);
+  assert.deepEqual(all('eggs 36, pav 40'), [['eggs', 36, 'pc'], ['pav', 40, 'pc']]);
+});
+
+test('one amount for several items is read as several items', () => {
+  const each = [['potato', 1000, 'g'], ['onion', 1000, 'g'], ['tomato', 1000, 'g']];
+  assert.deepEqual(all('aloo pyaz tamatar 1-1 kg'), each);
+  assert.deepEqual(all('ek ek kilo aloo pyaz'), each.slice(0, 2));
+  asks('aloo xyz 1-1 kg', /more than one item/i);
 });
 
 test('zero is left out, negative asks', () => {

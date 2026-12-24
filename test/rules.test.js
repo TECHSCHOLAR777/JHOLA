@@ -53,9 +53,9 @@ test('the answer to a question replaces only that item', async () => {
 
 test('yes confirms a changed amount, leave it out removes the item', async () => {
   const c = chat();
-  await c.send('maggi 100 packets, bread 1');
+  await c.send('atta 5 kg ya 10 kg, bread 1');
   await c.send('yes');
-  assert.deepEqual(c.draft().map((i) => [i.name, i.quantity, i.question]), [['maggi', 30, null], ['bread', 1, null]]);
+  assert.deepEqual(c.draft().map((i) => [i.name, i.quantity, i.question]), [['atta', 5000, null], ['bread', 1, null]]);
 
   const d = chat();
   await d.send('milk or curd, bread 1');

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { NEEDS, HARD_LINES, BRAND_FACTS, KNOWN, BRAND_CHOICES } from '../lib/needs/catalog.js';
 import { resolve, isReady, openQuestions, scoreName, simplify, closeness } from '../lib/needs/resolve.js';
 import { parseList } from '../lib/basket/parse.js';
-import { TYPOS, REAL_WORDS, EVERYDAY_LISTS } from './fixtures/typos.js';
+import { TYPOS, REAL_WORDS, EVERYDAY_LISTS, FRESH_LISTS } from './fixtures/typos.js';
 
 let n = 0;
 const item = (name, extra = {}) => ({
@@ -173,7 +173,7 @@ test('320 combinations keep the rules', () => {
   // [name word, detail word] per name level; each column is one detail side.
   const NAMES = {
     sure: { said: 'toned milk', usual: 'milk', default: 'sugar', open: 'milk' },
-    likely: { said: 'toned milok', usual: 'milok', default: 'sugr powder', open: 'milok' },
+    likely: { said: 'toned milok', usual: 'milok', default: 'sugr', open: 'milok' },
     unsure: { said: 'toned mlk', usual: 'mlk', default: 'sgar', open: 'mlk' },
     unknown: { said: 'toned qzxv', usual: 'qzxv', default: 'qzxvb', open: 'qzxvc' },
   };
@@ -196,7 +196,8 @@ test('320 combinations keep the rules', () => {
           if (limit === 'hard') {
             assert.deepEqual([r.hardLine, r.need, r.spec, ids(r)], [true, null, {}, ['words', 'skip']], where);
           } else {
-            if (level !== 'sure') assert.deepEqual([r.need, r.ask?.about], [null, 'name'], where);
+            if (level === 'likely' || level === 'unsure') assert.deepEqual([r.need, r.ask?.about], [null, 'name'], where);
+            if (level === 'unknown') assert.deepEqual([r.need, r.asWritten, r.ask?.about ?? 'amount'], [null, true, 'amount'], where);
             if (amount === 'price' || amount === 'doubtful') assert.ok(r.ask, where);
             if (it.exact && r.ask) assert.ok(!ids(r).some((x) => x.endsWith(':any')), where);
           }
@@ -258,12 +259,12 @@ test('real words are not turned into something else', () => {
 
 test('25 items resolve in under 50 ms', () => {
   const list = Array.from({ length: 25 }, (_, i) => item(TYPOS[i * 2][0]));
-  // Best of five: the other test files run at the same time and steal the CPU.
-  const ms = Math.min(...Array.from({ length: 5 }, () => {
-    const t = performance.now();
-    resolve(list);
-    return performance.now() - t;
-  }));
+  resolve(list); // warm up
+  // Processor time, not clock time: the other test files run at the same time and steal the CPU.
+  const start = process.cpuUsage();
+  for (let i = 0; i < 20; i++) resolve(list);
+  const used = process.cpuUsage(start);
+  const ms = (used.user + used.system) / 1000 / 20;
   assert.ok(ms < 50, `${ms} ms`);
 });
 
@@ -307,6 +308,7 @@ test('a brand that spans several needs asks with the real choices', () => {
   const d = item('dettol', { brand: 'dettol' });
   assert.deepEqual(ids(resolve([d])[0]), ['soap', 'antiseptic', 'handwash', 'words', 'skip']);
   assert.equal(answer(d, 'soap').spec.type, 'bath');
+  assert.equal(one('amul', { brand: 'amul' }).asWritten, undefined);
 });
 
 test('one shared word of a longer phrase is not a suggestion', () => {
@@ -333,4 +335,78 @@ test('price point choices and normal pack fit the item', () => {
   assert.deepEqual(choices('aloo'), ['qty:250g', 'qty:500g', 'qty:1000g']);
   assert.deepEqual(choices('kala salt'), ['qty:50g', 'qty:100g', 'qty:250g']);
   assert.equal(one('kala salt', { amountGiven: false }).quantity, 100);
+});
+
+test('fresh lists: nothing asked and nothing silently misread', () => {
+  assert.ok(FRESH_LISTS.length >= 40);
+  let lists = 0;
+  const asked = [];
+  const wrong = [];
+  for (const [text, want] of FRESH_LISTS) {
+    const out = resolve(parseList(text));
+    const open = out.filter((i) => i.ask);
+    if (open.length) lists++;
+    asked.push(...open.map((i) => `${i.name}: ${i.ask.text}`));
+    const left = want.split(' ').map((w) => w.split(':'));
+    for (const i of out.filter((x) => !x.ask)) {
+      const key = (i.need ?? i.name).replace(/ /g, '_');
+      const at = left.findIndex(([k, q]) => k === key && (q === '*' || Number(q) === i.quantity));
+      if (at < 0) wrong.push(`${text} -> ${key}:${i.quantity}`);
+      else left.splice(at, 1);
+    }
+  }
+  console.log(`fresh lists ${FRESH_LISTS.length}: needless questions in ${lists} (${asked.length} items), silent mistakes ${wrong.length}`);
+  assert.deepEqual(wrong, []);
+  // "moli" (puja thread) is one letter from mooli: a near match, which still asks.
+  assert.deepEqual(asked, ['moli: Did you mean radish?']);
+});
+
+test('unknown words are searched as written, marked for confirming', () => {
+  for (const name of ['bisleri', 'complan', 'gulab jamun mix', 'thums up', 'qzxv']) {
+    const r = one(name);
+    assert.deepEqual([r.ask, r.asWritten, r.sure, r.need, r.note], [null, true, 'unknown', null, 'Searching these exact words'], name);
+    assert.equal(isReady([r]), true);
+  }
+  for (const name of ['q', '12', '<b>x</b>', 'http://x.in', 'one two three four five six seven', 'potato 2-3 kg', 'diya 100', 'potato onion tomato']) {
+    assert.ok(one(name).ask, name);
+  }
+  assert.equal(one('sugar').asWritten, undefined);
+  assert.ok(one('qzxv tablet').ask, 'hard line');
+});
+
+test('a slip in a brand asks', () => {
+  for (const [name, brand, fixed] of [['surf exel', 'Surf Excel', 'surf excel'], ['brittania marie', 'Britannia', 'britannia marie'], ['kurkre', 'Kurkure', 'kurkure']]) {
+    const it = item(name);
+    const [r] = resolve([it]);
+    assert.equal(r.ask?.text, `Did you mean ${brand}?`, name);
+    const yes = answer(it, ids(r)[0]);
+    assert.deepEqual([yes.name, yes.ask], [fixed, null], name);
+    assert.equal(answer(it, 'words').name, name);
+  }
+});
+
+test("the reader's question is never lost", () => {
+  for (const text of ['doodh -2', 'atta 5 kg ya 10 kg', 'doodh 1 packet chocolate 2', 'kuch namkeen', 'doodh nahi chahiye bread', 'milk or curd', 'peanut butter 1, peanut allergy']) {
+    const [read] = parseList(text);
+    assert.ok(read.question, text);
+    const [r] = resolve([read]);
+    assert.ok(r.ask, text);
+    assert.ok(r.ask.text.includes(read.question), `${text}: ${r.ask.text}`);
+  }
+  const [two] = parseList('doodh 1 packet chocolate 2');
+  assert.deepEqual(resolve([two])[0].ask.options.map((o) => o.id), ['skip'], 'never searched as one product');
+  const [either] = parseList('milk or curd');
+  const picked = answer(either, resolve([either])[0].ask.options[1].id);
+  assert.equal(picked.need, 'curd');
+  const [amounts] = parseList('atta 5 kg ya 10 kg');
+  assert.equal(answer(amounts, 'ok').quantity, 5000);
+});
+
+test('named Indian items', () => {
+  const read = (text) => resolve(parseList(text)).map((i) => [i.need, i.spec.type ?? null, i.ask?.text ?? null]);
+  assert.deepEqual(read('dhaniya patta'), [['coriander', null, null]]);
+  assert.deepEqual(read('kaddu'), [['pumpkin', null, null]]);
+  assert.deepEqual(read('safed til'), [['sesame', null, null]]);
+  assert.deepEqual(read('achar aam ka'), [['pickle', null, null]]);
+  assert.deepEqual(read('rin sabun'), [['soap', 'laundry', null]]);
 });
