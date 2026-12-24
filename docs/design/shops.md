@@ -22,6 +22,25 @@ Shop rules also matter. Swiggy's site terms forbid robots, and Blinkit's are rep
 
 TinyFish stays useful for what no shop connection offers: reading bank offer pages, and driving Blinkit's page tools.
 
+## Four shops
+
+| Shop | How | What Jhola does |
+| --- | --- | --- |
+| Instamart | Official server | Search, price, fill |
+| Zepto | Official server | Search, price, fill |
+| Blinkit | Its page tools, in the person's own signed-in browser profile | Search, price, fill, once we have seen the tools work |
+| BigBasket | No way in for agents. Its [guide for AI](https://www.bigbasket.com/llms.txt) allows reading public pages within its crawler rules | Compare only, with a link to each product. No cart |
+
+A shop that is missing, signed out or down is left out of the plan by name. Two shops are enough for a comparison.
+
+## Sign in once
+
+1. The person taps "Connect Instamart". The shop's own page asks for the phone number and code. Jhola never sees either.
+2. Jhola keeps the permission it gets back, encrypted, and uses it again.
+3. [Instamart's lasts 5 days](https://mcp.swiggy.com/builders/docs/start/authenticate/) and cannot be renewed quietly today. Zepto's is unknown. One day before the end: "Instamart needs you to sign in again."
+4. If it ends during a check, that shop is skipped and the rest go on. Nothing is retried blindly.
+5. "Disconnect" ends it at the shop where possible, and always deletes our copy.
+
 ## One interface
 
 The rest of Jhola does not know which way is used.
