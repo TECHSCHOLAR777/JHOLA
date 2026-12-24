@@ -22,8 +22,8 @@ Updated 2026-12-25. What is left, most important first. Reasons are in [decision
 
 1. Done: one gate for every start, savings design frozen, bill function and solver.
 2. Built, tested in the demo only: solver in the app, "is it worth it", address and existing cart (gaps 2 to 4). Left: show what is in the cart before asking.
-3. Live pricing on two shops (gap 1), then offers, then cards. Gap 5 lands here.
-4. Secrets check on every text box, and a held-out evaluation.
+3. Live pricing on two shops (gap 1). Then offers: the first reader failed, so read the free page text with a small language model and score it on new pages. Then cards. Gap 5 lands here.
+4. Done: secrets check on every text box, export, delete everything (gap 9). Left: a clear notice, and TinyFish keeps its own run history.
 5. Redesign all screens on the finished backend. Gaps 8 and 11 land here.
 6. Languages one at a time, each checked by a native speaker.
 

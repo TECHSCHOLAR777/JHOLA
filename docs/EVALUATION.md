@@ -14,7 +14,7 @@ Measured numbers only. Last updated 2026-12-25. Targets are marked as targets.
 
 | Measure | Result |
 | --- | --- |
-| Automated tests | 342 pass, up from 21 at the start of this work |
+| Automated tests | 375 pass, up from 21 at the start of this work |
 | Known package security problems | 0 (`npm audit`) |
 | CI | Node 22 and 24 on every push |
 
@@ -74,6 +74,19 @@ Made-up baskets. The goal is the lowest total with ₹20 for each extra cart.
 
 Repeat with `npm run eval:split`. The app uses it since 2026-12-25. No real bill has been through it yet.
 
+### Reading bank offers
+
+First and only scored run, 2026-12-25. 24 offers on 19 pages of official bank and card sites, answers written down by a separate AI session before either reader ran. 9 can be used, 15 must be refused. **Neither reader is good enough, so no agent-read offer is in the app.**
+
+| | Text rules | Web agent |
+| --- | --- | --- |
+| Usable offers read fully right | **0 of 9** | **0 of 9** |
+| Wrong offer accepted | **1**, an expired one | 0 |
+| Cost | free | $1.82 with one trial run |
+| Time | 0.1 s | 43 minutes |
+
+The agent was refused mostly for ordinary fine print, such as "taxes are not covered", and ran out of steps on five long documents. The safety check held; the reading did not. The expired offer is fixed. These pages are now seen, so the next version needs new ones.
+
 ### Attacks on the money rules
 
 | Attack | Got through |
@@ -81,6 +94,8 @@ Repeat with `npm run eval:split`. The app uses it since 2026-12-25. No real bill
 | 12 unclear or forged lists trying to start a paid check | **0** |
 | 28 tries to reach checkout, payment, address or renamed shop actions | **0** |
 | 6 cart changes with a missing or fake yes | **0** |
+| 6 fake user ids, a linked folder and another person's files, against "delete everything" | **0** |
+| 28 cards, codes and PINs, many in disguise, first try | **7**, now 0 |
 
 Tried by the reviewer, not the builder. The shop part is tested against pretend servers, not yet a real one.
 

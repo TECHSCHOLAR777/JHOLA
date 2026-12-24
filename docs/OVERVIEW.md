@@ -51,7 +51,8 @@ Only the steps with double sides cost money. They use TinyFish web agents.
 | Official shop connections | Built, tested on pretend shops. Needs one real sign-in |
 | Best split across carts | Built and in the app. Exact on made-up baskets, no real bill yet |
 | Address check, keep or replace the cart, is it worth it | Built and tested in the demo |
-| Discounts and card offers | Design frozen, bill sums built. Reading offers comes next |
+| Discounts and card offers | Design frozen, bill sums built. First offer readers failed their test, so offers are not in the app |
+| Secrets refused in every box, export, delete everything | Built and tested |
 | New screens, more languages | Designed, steps 5 and 6 |
 
 ## Read next

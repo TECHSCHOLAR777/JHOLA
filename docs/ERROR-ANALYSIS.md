@@ -47,6 +47,8 @@ What went wrong, why, and what now stops it.. Every "fixed" row has a test.
 | Side features | Spent outside the basket rules | Each had its own door | Fixed |
 | Product match | French fries accepted as potato, coriander seeds as leaves, garlic butter as butter | Only words after the name were questioned | For fresh produce every word must be explained. Another food named before ours needs a yes |
 | Checking cost | Shown about 5% too low | Dollar rate typed from memory, ₹88. The Reserve Bank said ₹92.83 | Fixed, with source and date |
+| Bank offers | An expired offer accepted | Its end date came from another advert on the page | The end date must stand near the offer |
+| Bank offers | Every usable offer refused | Ordinary fine print looked like a special condition | Open. Offers stay out of the app |
 | Demo shop | Rice and sugar "not found on any app" | The app began searching for the chosen type ("white sugar"). The demo tests still used the old reader, so they stayed green | Fixed, demo tests now read lists the way the app does |
 | Solver, percent of all goods with a minimum that leaves milk out | Called a plan proven best when a cheaper one existed, 11 in 31,949 | The limit left milk out of the discount too. The builder's random baskets never had this rule, so its 5,000 checks passed | Fixed, and that rule added to the test baskets |
 
