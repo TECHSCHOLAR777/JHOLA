@@ -47,7 +47,10 @@ const { usuals, usualPrice, savings, freshOffers, typicalWorth } = await import(
 const { addressProblem, addressYes } = await import('./public/lib/checks.js');
 const accounts = await import('./lib/accounts.js');
 const { APPS, APP_NAMES } = await import('./public/lib/basket.js');
-const { converse, hasSecret } = await import('./lib/assistant/converse.js');
+const { converse } = await import('./lib/assistant/converse.js');
+const { findSecret, SECRET_MESSAGE } = await import('./lib/secrets.js');
+const { eraseUser, exportData } = await import('./lib/privacy.js');
+const { createShops } = await import('./lib/shops/index.js');
 const { makeTools } = await import('./lib/assistant/tools.js');
 const { assistantReady, callModel } = await import('./lib/assistant/model.js');
 const { rulesModel } = await import('./lib/assistant/rules.js');
@@ -136,7 +139,7 @@ const APP_FEE_FIELDS = ['deliveryFee', 'freeDeliveryAbove', 'handlingFee', 'smal
 const TEXT_SIZES = ['normal', 'large', 'xlarge'];
 const CHAT_LOG_MAX = 40;
 
-// opts.validateKey: injectable TinyFish key check (tests).
+// opts.validateKey, opts.deleteProfile, opts.shops: injectable outside calls (tests).
 export function createApp(env = process.env, opts = {}) {
   const auth = createAuth(env, opts);
   const pinLimiter = createLimiter({ limit: 5, windowMs: 15 * 60e3 });
@@ -172,6 +175,15 @@ export function createApp(env = process.env, opts = {}) {
   // ---- everything below needs a session and runs as that user ----
   app.use(auth.requireUser);
   app.use(apiLimit);
+  // One door check for every route below, present and future. The exception is the shop's own
+  // login window, where typing a phone number and code is the point; those keys are only forwarded.
+  app.use((req, res, next) => (!/^\/api\/accounts\/window\/[^/]+\/input\/?$/i.test(req.path) && findSecret(req.body)
+    ? res.status(400).json({ error: SECRET_MESSAGE, code: 'secret' })
+    : next()));
+  const erasing = new Set(); // uids being deleted: nothing may be written for them meanwhile
+  app.use((req, res, next) => (erasing.has(req.uid) && req.method !== 'GET'
+    ? res.status(409).json({ error: 'Jhola is deleting your data. Please wait.', code: 'busy' })
+    : next()));
   // Screenshots: only from the signed-in user's own folder.
   app.get('/shots/:file', (req, res) => {
     if (!SHOT_RE.test(req.params.file)) return res.status(404).json({ error: 'Not found', code: 'not_found' });
@@ -329,7 +341,7 @@ export function createApp(env = process.env, opts = {}) {
     try {
       const out = await converse({ state, text, tools: chatTools(req), callModel: engine() === 'claude' ? callModel : rulesModel, signal: abort.signal, onEvent: live ? send : undefined });
       // Saved even if the client left, so a started price check is never forgotten.
-      const entries = [...log, { role: 'user', text: hasSecret(text) ? '(hidden)' : text }, { role: 'assistant', text: out.reply }];
+      const entries = [...log, { role: 'user', text }, { role: 'assistant', text: out.reply }];
       writeJSON('chat.json', { state: out.state, log: entries.slice(-CHAT_LOG_MAX) });
       const answer = { reply: out.reply, source: out.source, ...chatView(out.state) };
       if (!live) return res.json(answer);
@@ -565,6 +577,28 @@ export function createApp(env = process.env, opts = {}) {
     res.json({ usuals: usuals(history, now), savings: savings(history, now), notWorth: typical && typical.saving < typical.cost ? typical : null });
   });
   app.delete('/api/jobs/:id', wrap(async (req, res) => res.json({ ok: !!ownJob(req) && await jobs.deleteJob(req.params.id) })));
+
+  // ---- the person's own data ----
+  app.post('/api/export', (req, res) => {
+    if (!pinGate(req, res, readJSON('settings.json', {}))) return;
+    res.set('Cache-Control', 'no-store').json(exportData(req.uid));
+  });
+  app.post('/api/delete-everything', wrap(async (req, res) => {
+    if (!pinGate(req, res, readJSON('settings.json', {}))) return;
+    if (req.body.confirm !== 'delete') return bad(res, 'Please confirm first.');
+    if (jobs.activeJobs(req.uid).length || chatBusy.has(req.uid)) {
+      throw exposed(409, 'busy', 'Jhola is still working on a list. Stop it or wait for it to finish, then delete.');
+    }
+    erasing.add(req.uid);
+    try {
+      await accounts.closeWindows(req.uid);
+      const { left } = await eraseUser(req.uid, { shops: opts.shops ?? createShops({ env }), deleteProfile: opts.deleteProfile ?? tf.deleteProfile });
+      if (left.length) return res.status(502).json({ ok: false, error: `Not everything was deleted. Still there: ${left.join(' ')}`, code: 'partly_deleted', left });
+      res.json({ ok: true });
+    } finally {
+      erasing.delete(req.uid);
+    }
+  }));
 
   // ---- profile (used only by Form Fill, stored locally) ----
   app.get('/api/profile', (_req, res) => res.json(profile()));

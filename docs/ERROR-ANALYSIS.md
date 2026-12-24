@@ -29,7 +29,9 @@ What went wrong, why, and what now stops it.. Every "fixed" row has a test.
 
 | Case | What happened | Cause | Now |
 | --- | --- | --- | --- |
-| A CVV typed in chat | Could reach the model | No check before sending | Fixed in chat; other boxes in step 4 |
+| A CVV typed in chat | Could reach the model | No check before sending | Fixed. One check on every route that takes a body; a new route fails the tests until listed |
+| Some tests had no data folder of their own | Could write into the family's real `data/` | The store picked `data/` when nothing was set | The store stops a test without its own folder |
+| App opened on a fast server | Loading card stayed forever | The screen began listening after boot had finished | Fixed; checked in the browser, no automated test |
 | `order_placed: "true"` as text | Order alarm stayed silent | Only the value `true` was checked | Fixed |
 | "No order was placed" | False alarm | Matched the words, not the meaning | Fixed |
 | A substitute nobody accepted | Server allowed it | The rule was only on the screen | Fixed |

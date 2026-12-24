@@ -1,6 +1,6 @@
 // App state: one store object, replaced (not mutated) per change so components re-render cheaply.
 // Holds the signed-in state, settings, accounts, profile, jobs (live over SSE) and UI bits (toasts, dialog, window).
-import { useEffect, useReducer } from './h.js';
+import { useLayoutEffect, useReducer } from './h.js';
 import { api, post, put, setAuthLostHandler } from './api.js';
 import { isActive } from './util.js';
 
@@ -42,7 +42,8 @@ export function setState(patch) {
 
 export function useStore() {
   const [, force] = useReducer((x) => x + 1, 0);
-  useEffect(() => { subs.add(force); return () => subs.delete(force); }, []);
+  // Layout effect: subscribed before boot() runs, so a fast server cannot answer before anyone listens.
+  useLayoutEffect(() => { subs.add(force); return () => subs.delete(force); }, []);
   return state;
 }
 

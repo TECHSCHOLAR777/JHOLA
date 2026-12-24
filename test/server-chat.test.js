@@ -114,10 +114,11 @@ test('byok users cannot see each other\'s chat or job', async () => {
 });
 
 test('a pasted OTP is never written to chat.json, and the log is capped', async () => {
-  await say(demo, 'my otp is 482913', bob);
+  const refused = await req(demo, 'POST', '/api/chat', { cookie: bob, body: { text: 'my otp is 482913' } });
+  assert.deepEqual([refused.status, refused.json.code], [400, 'secret']);
   const file = path.join(dataDir, 'users', uidOf(BOB), 'chat.json');
-  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /482913/);
-  assert.equal((await req(demo, 'GET', '/api/chat', { cookie: bob })).json.messages[0].text, '(hidden)');
+  assert.doesNotMatch(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '', /482913/);
+  assert.deepEqual((await req(demo, 'GET', '/api/chat', { cookie: bob })).json.messages, []);
   for (let i = 0; i < 22; i++) await say(demo, 'namaste', bob);
   assert.equal((await req(demo, 'GET', '/api/chat', { cookie: bob })).json.messages.length, 40);
   await req(demo, 'DELETE', '/api/chat', { cookie: bob });

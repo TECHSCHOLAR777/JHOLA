@@ -1,7 +1,7 @@
 // Family (caretaker) page, behind the optional PIN: apps, address, defaults, text size, fees, PIN, usage.
 import { html, useEffect, useState } from '../h.js';
 import { APPS } from '/lib/basket.js';
-import { del } from '../api.js';
+import { del, post } from '../api.js';
 import { useStore, setState, unlockFamily, saveProfile, saveSettings, loadAccounts, loadFees, loadJobList, loadWallet, toast, confirm, logout } from '../state.js';
 import { appName, ago, rs } from '../util.js';
 import { Skeleton, ErrorNote, useHousehold } from './ui.js';
@@ -22,6 +22,7 @@ export function Family() {
     <${Prefs} />
     <${Fees} />
     <${Security} />
+    <${YourData} />
     <${Usage} />
   </section>`;
 }
@@ -257,6 +258,45 @@ function Security() {
       </div>
     </form>
     ${me.authMode === 'password' && html`<div class="actions"><button class="btn ghost" onClick=${logout}>Sign out of Jhola on this device</button></div>`}
+  </${Section}>`;
+}
+
+// Download or delete everything Jhola keeps about this person.
+function YourData() {
+  const { family } = useStore();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  async function download() {
+    setBusy(true); setErr('');
+    try {
+      const data = await post('/api/export', { pin: family.pin });
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+      Object.assign(document.createElement('a'), { href: url, download: 'jhola-my-data.json' }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (ex) { setErr(ex.message); }
+    setBusy(false);
+  }
+  async function erase() {
+    const ok = await confirm({
+      title: 'Delete everything?',
+      body: html`<p>This deletes, for good:</p>
+        <ul><li>your lists and past orders</li><li>your usual items and remembered words</li><li>your limits, settings and family PIN</li>
+          <li>the chat</li><li>your addresses</li><li>saved shop logins and connections</li></ul>
+        <p>It cannot be undone. Things already in a shop's cart, and orders you paid for, stay with the shop.</p>`,
+      yes: 'Yes, delete everything', no: 'Keep my data', tone: 'danger',
+    });
+    if (!ok) return;
+    setBusy(true); setErr('');
+    try {
+      await post('/api/delete-everything', { confirm: 'delete', pin: family.pin });
+      try { localStorage.clear(); sessionStorage.clear(); } catch {}
+      location.replace('/');
+    } catch (ex) { setErr(ex.message); setBusy(false); }
+  }
+  return html`<${Section} id="fam-data" title="Your data" hint="Delivery addresses are removed from lists older than 30 days. Lists from before 25 December 2026 are kept until you delete them.">
+    <${ErrorNote} msg=${err} />
+    <div class="actions"><button class="btn" onClick=${download} disabled=${busy}>Download my data</button>
+      <button class="btn danger-ghost" onClick=${erase} disabled=${busy}>Delete everything</button></div>
   </${Section}>`;
 }
 

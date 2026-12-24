@@ -177,7 +177,7 @@ const FREE = [
   'POST /api/login', 'POST /api/session', 'DELETE /api/session', 'POST /api/logout', 'POST /api/jhola/parse',
   'POST /api/accounts/window/:sid/input', 'POST /api/accounts/window/:sid/close', 'DELETE /api/accounts/:app',
   'POST /api/order/parse', 'DELETE /api/chat', 'PUT /api/settings', 'POST /api/settings/unlock',
-  'POST /api/jobs/:id/cancel', 'DELETE /api/jobs/:id', 'PUT /api/profile',
+  'POST /api/jobs/:id/cancel', 'DELETE /api/jobs/:id', 'PUT /api/profile', 'POST /api/export', 'POST /api/delete-everything',
 ];
 
 test('every POST, PUT and DELETE route is marked "spends" or "free"', () => {

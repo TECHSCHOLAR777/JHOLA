@@ -1,3 +1,4 @@
+import './tmp-data.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parsePack, packsNeeded, buildOffers, feesFor, optimise } from '../public/lib/basket.js';
