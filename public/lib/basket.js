@@ -28,8 +28,9 @@ const STOP = new Set(['fresh', 'pack', 'packet', 'pouch', 'the', 'and', 'with', 
 const toks = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((t) => t.length > 1 && !STOP.has(t));
 
 // How many packs of this offer cover what the shopper asked for.
+// A multipack counts as many pieces: "maggi 4" vs "4 x 70 g" is 1 pack, not 4.
 export function packsNeeded(item, pack) {
-  if (item.unit === 'pc') return pack.unit === 'pc' && pack.count > 1 && item.quantity > 1 ? Math.ceil(item.quantity / pack.count) : item.quantity;
+  if (item.unit === 'pc') return pack.count > 1 ? Math.ceil(item.quantity / pack.count) : item.quantity;
   if (pack.unit === item.unit && pack.size > 0) {
     const r = item.quantity / pack.size;
     return Math.max(1, Math.abs(r - Math.round(r)) < 0.08 ? Math.round(r) : Math.ceil(r));
@@ -57,6 +58,24 @@ export function unitPriceLabel(price, pack) {
 }
 
 const KIND_RANK = { exact: 0, size_variant: 1, substitute: 2 };
+// Price per gram / ml / piece, for comparing packs of different sizes.
+const unitCostOf = (price, pack) => (pack && pack.size > 0 && !pack.unknown ? price / pack.size : null);
+
+// Best-first order for one item on one app. Same product in another size
+// (size_variant) competes with exact matches on what the shopper actually pays;
+// an exact match wins unless the other size is more than ₹1 cheaper. Equal cost →
+// cheaper per kg / L / piece. Substitutes come last.
+export function compareOffers(a, b) {
+  const sub = (o) => (o.matchKind === 'substitute' ? 1 : 0);
+  if (sub(a) !== sub(b)) return sub(a) - sub(b);
+  const kinds = KIND_RANK[a.matchKind] - KIND_RANK[b.matchKind];
+  const cost = a.lineCost - b.lineCost;
+  if (kinds !== 0 && Math.abs(cost) <= 1) return kinds;
+  if (Math.abs(cost) > 0.5) return cost;
+  if (a.unitCost != null && b.unitCost != null && a.packUnit === b.packUnit && a.unitCost !== b.unitCost) return a.unitCost - b.unitCost;
+  return kinds || cost || String(a.productName).localeCompare(String(b.productName));
+}
+export const bestOffer = (list = []) => list.reduce((best, o) => (!best || compareOffers(o, best) < 0 ? o : best), null);
 // Turn raw agent results for one item on one app into ranked offers.
 export function buildOffers(item, app, results = []) {
   return results
@@ -67,11 +86,11 @@ export function buildOffers(item, app, results = []) {
       return {
         app, itemId: item.id, productName: r.name, packLabel: r.pack || '', packSize: pack.size, packUnit: pack.unit,
         price: r.price, mrp: r.mrp ?? null, inStock: r.in_stock !== false, matchKind: classify(item, r.name, pack),
-        packs, lineCost: +(r.price * packs).toFixed(2), unitPrice: unitPriceLabel(r.price, pack),
+        packs, lineCost: +(r.price * packs).toFixed(2), unitPrice: unitPriceLabel(r.price, pack), unitCost: unitCostOf(r.price, pack),
       };
     })
     .filter((o) => o.inStock && (item.allowSubstitute || o.matchKind !== 'substitute'))
-    .sort((a, b) => KIND_RANK[a.matchKind] - KIND_RANK[b.matchKind] || a.lineCost - b.lineCost);
+    .sort(compareOffers);
 }
 
 // Fees an app charges on a given item subtotal.
@@ -107,14 +126,19 @@ function evaluate(assign, pickFor, fees) {
 /**
  * Cheapest way to buy the whole list.
  * offers:  { [itemId]: { [app]: Offer[] } }   (ranked, best first)
- * choice:  { [itemId]: { [app]: index } }      user's swap per item/app
+ * choice:  { [itemId]: { [app]: index } }      user's swap per item/app (else the best offer)
  * pinned:  { [itemId]: app }                  user forced an item to an app
  * dropped: itemId[]                            user removed these items
  * onlyApps: app[]                              "force a single app" / restrict
  */
 export function optimise({ items, offers, fees = {}, apps = APPS, choice = {}, pinned = {}, dropped = [], onlyApps = null }) {
   const live = items.filter((i) => !dropped.includes(i.id));
-  const pickFor = (itemId, app) => offers[itemId]?.[app]?.[choice[itemId]?.[app] ?? 0];
+  const pickFor = (itemId, app) => {
+    const list = offers[itemId]?.[app];
+    if (!Array.isArray(list) || !list.length) return undefined;
+    const idx = choice[itemId]?.[app];
+    return idx != null ? list[idx] : bestOffer(list);
+  };
   const has = (itemId, app) => !!pickFor(itemId, app);
   const pool = (onlyApps?.length ? onlyApps : apps).filter((a) => apps.includes(a));
 
@@ -155,7 +179,17 @@ export function optimise({ items, offers, fees = {}, apps = APPS, choice = {}, p
   // Dedupe (a pair can collapse to a single app after local search).
   const seen = new Set();
   const uniq = plans.filter((p) => { const k = p.lines.map((l) => `${l.itemId}:${l.app}`).join('|'); if (seen.has(k)) return false; seen.add(k); return true; });
-  uniq.sort((a, b) => b.covered - a.covered || (Math.abs(a.total - b.total) <= 5 ? b.rating - a.rating : a.total - b.total));
+  // Strict, transitive order: most items covered, then cheapest, then fewer apps.
+  const key = (p) => p.lines.map((l) => `${l.itemId}:${l.app}`).join('|');
+  uniq.sort((a, b) => b.covered - a.covered || a.total - b.total || a.apps.length - b.apps.length || key(a).localeCompare(key(b)));
+  // Tie rule: among plans within ₹5 of the cheapest full plan, take the better-rated
+  // apps. Measured against the cheapest plan (not pairwise), so the order is stable.
+  if (uniq.length > 1) {
+    const top = uniq[0];
+    const near = uniq.filter((p) => p.covered === top.covered && p.total - top.total <= 5);
+    const pick = near.reduce((b, p) => (p.rating > b.rating ? p : b), near[0]);
+    if (pick !== top) { uniq.splice(uniq.indexOf(pick), 1); uniq.unshift(pick); }
+  }
   const best = uniq[0] || null;
   const singles = uniq.filter((p) => p.apps.length === 1 && best && p.covered === best.covered).sort((a, b) => a.total - b.total);
   const bestSingle = singles[0] || null;
