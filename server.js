@@ -39,10 +39,11 @@ const { isSensitiveField } = await import('./lib/safety.js');
 const { order } = await import('./lib/chores/order.js');
 const { parseOrder } = await import('./lib/orderParse.js');
 const { ORDER_STORES, STORE_NAMES } = await import('./lib/stores.js');
+const { readList, rememberedWords } = await import('./lib/basket/read.js');
+const { isReady, openQuestions } = await import('./lib/needs/resolve.js');
 const { jhola, knownFees, cleanItems, unacceptedSwaps } = await import('./lib/basket/jhola.js');
 const { checkPlan, cleanLimits } = await import('./lib/limits.js');
 const { usuals, usualPrice, savings, freshOffers } = await import('./lib/household.js');
-const { parseList } = await import('./lib/basket/parse.js');
 const accounts = await import('./lib/accounts.js');
 const { APPS, APP_NAMES } = await import('./public/lib/basket.js');
 const { converse, hasSecret } = await import('./lib/assistant/converse.js');
@@ -57,20 +58,6 @@ const CHORES = {
   jhola: { run: jhola, title: (i) => `Jhola: ${i.items.map((x) => x.name).join(', ').slice(0, 60)}` },
 };
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
-
-// One cleaning of a basket request, shared by POST /api/jhola and the chat.
-function cleanBasket(rawItems, rawApps) {
-  const items = (Array.isArray(rawItems) ? rawItems : []).slice(0, 25).map((i) => ({
-    id: String(i?.id || crypto.randomUUID().slice(0, 8)).slice(0, 12),
-    name: String(i?.name || '').trim().slice(0, 80),
-    quantity: Math.max(1, Math.min(Number(i?.quantity) || 1, 50000)),
-    unit: ['g', 'ml', 'pc'].includes(i?.unit) ? i.unit : 'pc',
-    brand: i?.brand ? String(i.brand).trim().toLowerCase().slice(0, 40) : null,
-    allowSubstitute: i?.allowSubstitute !== false,
-  })).filter((i) => i.name);
-  const apps = (Array.isArray(rawApps) ? rawApps : APPS).filter((a) => APPS.includes(a));
-  return { items, apps };
-}
 
 // TinyFish live-view iframes come from *.tinyfish.io (e.g. tetra-data.production.tinyfish.io)
 // and, per docs.tinyfish.ai/live-preview, *.unikraft.app (e.g. tf-abc.fra0-tinyfish.unikraft.app).
@@ -108,7 +95,7 @@ const UPSTREAM = 'The shopping service did not answer. Please try again in a min
 // Client sees a short message; details go to the server log only.
 function sendError(res, err) {
   if (err.expose && err.status >= 400 && (err.status < 500 || err.status === 503)) {
-    const body = { error: err.message, code: err.code };
+    const body = { error: err.message, code: err.code, ...err.details };
     if (err.jobId) body.jobId = err.jobId;
     return res.status(err.status).json(body);
   }
@@ -224,6 +211,40 @@ export function createApp(env = process.env, opts = {}) {
     return { id: job.id };
   }
 
+  // ---- reading a list ----
+  // The only way a route or the chat gets items: read, then resolve with what this person has told us.
+  function read({ text, items, answers }) {
+    return readList({ text, items, answers }, {
+      usuals: usuals(jobs.listJobs(), Date.now()),
+      words: readJSON('words.json', {}),
+      avoid: publicSettings().limits.avoid,
+    });
+  }
+  // The only way a price check starts. Nothing is spent while any item has an open question.
+  function startBasket(body, { apps: rawApps = body.apps, fresh = false } = {}) {
+    const source = {
+      text: String(body.text || '').slice(0, 2000),
+      items: Array.isArray(body.items) ? body.items.slice(0, 25) : null,
+      answers: body.answers && typeof body.answers === 'object' ? body.answers : {},
+    };
+    const list = read(source);
+    const items = list.filter((i) => !i.leftOut);
+    const apps = (Array.isArray(rawApps) ? rawApps : APPS).filter((a) => APPS.includes(a));
+    if (!items.length) throw exposed(400, 'bad_request', 'Add at least one item.');
+    if (!apps.length) throw exposed(400, 'bad_request', 'Pick at least one app.');
+    if (!isReady(list)) {
+      throw Object.assign(exposed(422, 'needs_answers', 'Please answer the questions about your items first.'),
+        { details: { items: list, questions: openQuestions(list, list.length) } });
+    }
+    const out = startChore('jhola', { items, apps, source }, { fresh });
+    // Kept only once a check has really started, so it is what the person confirmed.
+    const learned = rememberedWords({ text: source.text, items });
+    if (Object.keys(learned).length) {
+      writeJSON('words.json', Object.fromEntries(Object.entries({ ...readJSON('words.json', {}), ...learned }).slice(-500)));
+    }
+    return out;
+  }
+
   // ---- status (per user: their own key and wallet) ----
   const walletCache = new Map(); // uid -> { at, value }
   app.get('/api/status', wrap(async (req, res) => {
@@ -256,32 +277,28 @@ export function createApp(env = process.env, opts = {}) {
   }));
 
   // ---- Jhola: one list, three apps ----
-  app.post('/api/jhola/parse', (req, res) => res.json({ items: parseList(String(req.body.text || '').slice(0, 2000)) }));
-  app.post('/api/jhola', startLimit, wrap((req, res) => {
-    const { items, apps } = cleanBasket(req.body.items, req.body.apps);
-    if (!items.length) return bad(res, 'Add at least one item.');
-    if (!apps.length) return bad(res, 'Pick at least one app.');
-    res.json(startChore('jhola', { items, apps }, { fresh: req.body.fresh === true }));
+  app.post('/api/jhola/parse', wrap((req, res) => {
+    const items = read(req.body);
+    res.json({ items, ready: isReady(items) });
   }));
+  app.post('/api/jhola', startLimit, wrap((req, res) => res.json(startBasket(req.body, { fresh: req.body.fresh === true }))));
   app.get('/api/jhola/fees', (_req, res) => res.json(knownFees(demo ? demoDeps : undefined)));
 
   // ---- chat: the same basket flow, in words ----
   const chatBusy = new Set(); // uids with a turn in flight
   const engine = () => (assistantReady() && auth.mode !== 'byok' ? 'claude' : 'rules'); // the owner's key never pays for visitors
   const chat = () => readJSON('chat.json', { state: {}, log: [] });
-  const chatView = (state) => ({ items: state.draft || null, jobId: state.jobId || null });
+  const chatView = (state) => ({ items: state.draft || null, question: openQuestions(state.draft || [], 1)[0] ?? null, jobId: state.jobId || null });
   const chatIdle = (req, res, next) => (chatBusy.has(req.uid)
     ? res.status(409).json({ error: 'Still answering your last message. Please wait.', code: 'busy' })
     : next());
 
   function chatTools(req) {
     return makeTools({
-      parseList,
-      startBasket: (draft) => {
-        const { items, apps } = cleanBasket(draft, publicSettings().defaultApps);
-        if (!items.length || !apps.length) throw exposed(400, 'bad_request', 'Nothing to check.');
+      readList: read,
+      startBasket: (list) => {
         if (takeSlot(startLimiter, req)) throw exposed(429, 'rate_limited', TOO_MANY);
-        return startChore('jhola', { items, apps });
+        return startBasket(list, { apps: publicSettings().defaultApps });
       },
       getBasket: (id) => jobs.getJob(id, req.uid) ?? null,
     });
@@ -297,13 +314,39 @@ export function createApp(env = process.env, opts = {}) {
     const { state, log } = chat();
     const abort = new AbortController();
     res.on('close', () => { if (!res.writableFinished) abort.abort(); });
+    // A page that asks for events sees the reply as it is made; anyone else gets it whole.
+    const live = String(req.get('accept') || '').includes('text/event-stream');
+    let streamed = '';
+    const send = (event) => {
+      if (res.destroyed) return;
+      if (!res.headersSent) res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' });
+      // Words before a tool call are not the answer: a status clears them on screen.
+      streamed = event.kind === 'text' ? streamed + event.delta : '';
+      res.write(`data: ${JSON.stringify(event)}\n\n`);
+    };
     chatBusy.add(req.uid);
     try {
-      const out = await converse({ state, text, tools: chatTools(req), callModel: engine() === 'claude' ? callModel : rulesModel, signal: abort.signal });
+      const out = await converse({ state, text, tools: chatTools(req), callModel: engine() === 'claude' ? callModel : rulesModel, signal: abort.signal, onEvent: live ? send : undefined });
       // Saved even if the client left, so a started price check is never forgotten.
       const entries = [...log, { role: 'user', text: hasSecret(text) ? '(hidden)' : text }, { role: 'assistant', text: out.reply }];
       writeJSON('chat.json', { state: out.state, log: entries.slice(-CHAT_LOG_MAX) });
-      res.json({ reply: out.reply, source: out.source, ...chatView(out.state) });
+      const answer = { reply: out.reply, source: out.source, ...chatView(out.state) };
+      if (!live) return res.json(answer);
+      // Replies not written by the model have no pieces of their own: send them a word at a time.
+      if (!streamed) {
+        for (const delta of out.reply.match(/\S+\s*|\s+/g) ?? []) {
+          if (res.destroyed) break;
+          send({ kind: 'text', delta });
+          await new Promise((r) => setTimeout(r, 25));
+        }
+      }
+      send({ kind: 'done', ...answer });
+      res.end();
+    } catch (err) {
+      if (!res.headersSent) throw err;
+      console.error('[chat] stream failed:', err?.code || err?.name || 'error');
+      send({ kind: 'error', error: GENERIC_5XX });
+      res.end();
     } finally {
       chatBusy.delete(req.uid);
     }
@@ -482,7 +525,10 @@ export function createApp(env = process.env, opts = {}) {
     const job = ownJob(req);
     if (!job || !CHORES[job.type]) return res.status(404).json({ error: 'Not found', code: 'not_found' });
     const { profile: _p, settings: _s, ...input } = job.input || {};
-    res.json(startChore(job.type, input));
+    if (job.type !== 'jhola') return res.json(startChore(job.type, input));
+    // Read and resolved again, with any new answers on top of the ones given then.
+    const source = input.source ?? { items: input.items };
+    res.json(startBasket({ ...source, answers: { ...source.answers, ...req.body.answers } }, { apps: input.apps }));
   }));
   app.get('/api/jobs/:id/usual-prices', (req, res) => {
     const job = ownJob(req);

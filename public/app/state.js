@@ -9,7 +9,7 @@ const LAST_KEY = 'jhola:last';
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { return null; } return null; };
 
 // text = the unsent message box; busy = truthy while a reply is on its way.
-const emptyChat = () => ({ loaded: false, messages: [], items: null, jobId: null, text: '', busy: false, error: '' });
+const emptyChat = () => ({ loaded: false, messages: [], items: null, question: null, jobId: null, text: '', busy: false, error: '' });
 
 let state = {
   boot: 'loading', // loading | login | ready | error

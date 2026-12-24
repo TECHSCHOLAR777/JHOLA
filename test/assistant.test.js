@@ -24,8 +24,8 @@ const script = (...replies) => {
 const setup = (items = [{ name: 'milk', quantity: 1, unit: 'pc' }]) => {
   const started = [];
   const tools = makeTools({
-    parseList: () => structuredClone(items),
-    startBasket: (draft) => { started.push(draft); return { id: `job${started.length}` }; },
+    readList: () => structuredClone(items),
+    startBasket: (list) => { started.push(list); return { id: `job${started.length}` }; },
     getBasket: (id) => ({ id, status: 'running', result: null }),
   });
   return { tools, started };
@@ -56,9 +56,9 @@ test('check_prices refused in the turn the list was read; several calls in one r
 });
 
 test('unresolved question refuses the price check', async () => {
-  const { tools, started } = setup([{ name: 'dal', question: 'Which dal?' }]);
+  const { tools, started } = setup([{ name: 'dal', ask: { about: 'detail', text: 'Which dal?', options: [] } }]);
   const a = await turn(tools, {}, script(use(['read_list', { text: 'dal' }]), say('Which dal?')));
-  assert.equal(a.state.draft[0].question, 'Which dal?');
+  assert.equal(a.state.draft[0].ask.text, 'Which dal?');
   const b = await turn(tools, a.state, script(use(['check_prices']), say('Which dal?')), 'yes');
   assert.equal(b.trace[0].result, 'refused');
   assert.equal(started.length, 0);
@@ -73,7 +73,7 @@ test('second start in one turn refused', async () => {
 });
 
 test('unknown tool and throwing tool become short error results', async () => {
-  const tools = makeTools({ parseList: () => { throw new Error('secret detail'); }, startBasket() {}, getBasket() {} });
+  const tools = makeTools({ readList: () => { throw new Error('secret detail'); }, startBasket() {}, getBasket() {} });
   const a = await turn(tools, {}, script(use(['pay_now'], ['toString'], ['read_list', { text: 'x' }]), say('ok')));
   assert.deepEqual(a.trace.map((t) => t.result), ['error', 'error', 'error']);
   assert.ok(results(a.state).every((r) => r.is_error && !r.content.includes('secret')));
@@ -154,4 +154,50 @@ test('model errors have a code and never the key', async (t) => {
     return Response.json(say('hi'));
   });
   assert.deepEqual(await callModel({ messages: [] }), say('hi'));
+});
+
+test('a streamed reply is rebuilt whole, text passed on as it arrives', async (t) => {
+  const events = [
+    { type: 'message_start', message: {} },
+    { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'hm' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'sig' } },
+    { type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } },
+    { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'नम' } },
+    { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'स्ते' } },
+    { type: 'content_block_start', index: 2, content_block: { type: 'tool_use', id: 'a', name: 'read_list', input: {} } },
+    { type: 'content_block_delta', index: 2, delta: { type: 'input_json_delta', partial_json: '{"text":"doo' } },
+    { type: 'content_block_delta', index: 2, delta: { type: 'input_json_delta', partial_json: 'dh"}' } },
+    { type: 'message_delta', delta: { stop_reason: 'tool_use' } },
+    { type: 'message_stop' },
+  ];
+  const sse = (list) => {
+    const bytes = new TextEncoder().encode(list.map((e) => `event: ${e.type}\r\ndata: ${JSON.stringify(e)}\r\n\r\n`).join(''));
+    // Cut every 7 bytes: inside lines and inside Hindi letters.
+    return new ReadableStream({ start(c) { for (let i = 0; i < bytes.length; i += 7) c.enqueue(bytes.slice(i, i + 7)); c.close(); } });
+  };
+  const env = process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_API_KEY = 'sk-test';
+  t.after(() => { if (env === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = env; });
+  let sent;
+  let list = events;
+  t.mock.method(globalThis, 'fetch', async (_url, init) => { sent = JSON.parse(init.body); return new Response(sse(list)); });
+  const seen = [];
+  const out = await callModel({ messages: [], onText: (s) => seen.push(s) });
+  assert.equal(sent.stream, true);
+  assert.deepEqual(seen, ['नम', 'स्ते']);
+  assert.deepEqual(out, { stop_reason: 'tool_use', content: [
+    { type: 'thinking', thinking: 'hm', signature: 'sig' },
+    { type: 'text', text: 'नमस्ते' },
+    { type: 'tool_use', id: 'a', name: 'read_list', input: { text: 'doodh' } },
+  ] });
+  list = events.slice(0, -1); // cut off before the end
+  await assert.rejects(callModel({ messages: [], onText() {} }), { code: 'BAD_RESPONSE' });
+});
+
+test('the turn says what it is doing while a tool runs', async () => {
+  const { tools } = setup();
+  const seen = [];
+  await runTurn({ state: {}, text: 'doodh', tools, callModel: script(use(['read_list', { text: 'doodh' }]), say('ok')), onEvent: (e) => seen.push(e) });
+  assert.deepEqual(seen, [{ kind: 'status', text: 'Reading your list…' }]);
 });

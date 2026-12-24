@@ -189,12 +189,12 @@ test('every POST, PUT and DELETE route is marked "spends" or "free"', () => {
 test('"spends" routes with a used-up limit make no paid call', async () => {
   useUp();
   const start = paid();
-  const prior = jobs.runChore('jhola', { items: [{ name: 'milk' }], apps: ['zepto'] }, 't', async () => ({ status: 'done' }));
+  const prior = jobs.runChore('jhola', { items: [{ name: 'sugar' }], apps: ['zepto'] }, 't', async () => ({ status: 'done' }));
   await tick();
   const send = {
     'POST /api/price-hunt': ['/api/price-hunt', { product: 'atta' }],
     'POST /api/form-fill': ['/api/form-fill', { url: 'https://example.com' }],
-    'POST /api/jhola': ['/api/jhola', { items: [{ name: 'milk' }] }],
+    'POST /api/jhola': ['/api/jhola', { items: [{ name: 'sugar' }] }],
     'POST /api/order': ['/api/order', { text: 'doodh' }],
     'POST /api/jobs/:id/rerun': [`/api/jobs/${prior.id}/rerun`, {}],
     'POST /api/accounts/:app/open': ['/api/accounts/zepto/open', {}],
@@ -205,6 +205,9 @@ test('"spends" routes with a used-up limit make no paid call', async () => {
     assert.deepEqual([r.status, r.json.code], [429, 'daily_limit'], route);
     assert.match(r.json.error, /today/i);
   }
+  // An open question is answered before the limit is even looked at.
+  const asked = await req('POST', '/api/jhola', { items: [{ name: 'milk' }] });
+  assert.deepEqual([asked.status, asked.json.code], [422, 'needs_answers']);
   await req('POST', '/api/chat', { text: 'doodh' });
   await req('POST', '/api/chat', { text: 'yes' });
 
@@ -252,7 +255,7 @@ test('the demo is not limited', async () => {
   const start = calls.length;
   const demo = await listen(createApp({ NODE_ENV: 'test', JHOLA_DEMO: '1' }));
   try {
-    const r = await req('POST', '/api/jhola', { items: [{ name: 'milk' }] }, demo.address().port);
+    const r = await req('POST', '/api/jhola', { items: [{ name: 'sugar' }] }, demo.address().port);
     assert.equal(r.status, 200);
     await jobs.cancelJob(r.json.id);
     assert.equal(calls.length, start);

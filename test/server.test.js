@@ -147,7 +147,7 @@ test('one job at a time, cancel rejects the pending approval', async () => {
   const busy = await req('POST', '/api/price-hunt', { cookie, body: { product: 'atta' } });
   assert.equal(busy.status, 409);
   assert.deepEqual(busy.json, { error: 'Another job is running', code: 'busy', jobId: job.id });
-  const busyJhola = await req('POST', '/api/jhola', { cookie, body: { items: [{ name: 'milk' }] } });
+  const busyJhola = await req('POST', '/api/jhola', { cookie, body: { items: [{ name: 'sugar' }] } });
   assert.equal(busyJhola.status, 409);
 
   const cancelled = await req('POST', `/api/jobs/${job.id}/cancel`, { cookie });

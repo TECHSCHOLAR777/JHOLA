@@ -49,9 +49,16 @@ test('usuals: grouping, common quantity, median gap and due', () => {
   jobs[2].approval.items = [item('a', 'Atta', { quantity: 1000 })];
   const before = structuredClone(jobs);
   const [u] = usuals(jobs, NOW);
-  assert.deepEqual(u, { name: 'Atta', brand: null, unit: 'g', quantity: 5000, times: 3, lastAt: ist('2026-12-18T10:00:00'), everyDays: 8.5, due: false });
+  assert.deepEqual(u, { name: 'Atta', brand: null, unit: 'g', need: null, spec: {}, quantity: 5000, times: 3, lastAt: ist('2026-12-18T10:00:00'), everyDays: 8.5, due: false });
   assert.equal(usuals(jobs, ist('2026-12-27T00:01:00'))[0].due, true);
   assert.deepEqual(jobs, before);
+});
+
+test('usuals keep the spec and never mix two of them', () => {
+  const jobs = days('2026-12-01', '2026-12-08');
+  jobs[0].approval.items = [item('a', 'milk', { need: 'milk', spec: { type: 'toned' } })];
+  jobs[1].approval.items = [item('a', 'milk', { need: 'milk', spec: { type: 'full_cream' } })];
+  assert.deepEqual(usuals(jobs, NOW).map((u) => [u.need, u.spec.type]).sort(), [['milk', 'full_cream'], ['milk', 'toned']]);
 });
 
 test('usuals: two baskets on one day count once for the gap', () => {
@@ -90,6 +97,8 @@ test('freshOffers: re-keys ids, keeps age, needs same items and area', () => {
   none([item('n', 'atta', { quantity: 1000 })]);
   none([item('n', 'atta', { brand: 'aashirvaad' })]);
   none([item('n', 'atta', { allowSubstitute: false })]);
+  none([item('n', 'atta', { need: 'atta' })]);
+  none([item('n', 'atta', { spec: { type: 'multigrain' } })]);
   none([item('n'), item('m', 'rice')]);
   none([item('n')], { now: NOW, pincode: '110001' });
   none([item('n')], { ...opts, maxAgeMs: 60e3 });

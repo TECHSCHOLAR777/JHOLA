@@ -7,8 +7,12 @@ import { converse } from '../lib/assistant/converse.js';
 import { makeTools } from '../lib/assistant/tools.js';
 import { rulesModel } from '../lib/assistant/rules.js';
 import { assistantReady, callModel } from '../lib/assistant/model.js';
-import { parseList } from '../lib/basket/parse.js';
+import { readList } from '../lib/basket/read.js';
 import { TASKS } from './tasks.js';
+
+// The household in these tasks has shopped before, so its usual milk, rice, bread and biscuits are known.
+export const USUALS = [['milk', 'toned'], ['rice', 'regular'], ['bread', 'brown'], ['biscuits', 'marie']].map(([need, type]) => ({ need, spec: { type } }));
+export const readHousehold = (input) => readList(input, { usuals: USUALS });
 
 const show = (items) => JSON.stringify(items.map((i) => (Array.isArray(i) ? i : [i.name, i.quantity, i.unit])).sort());
 
@@ -21,7 +25,7 @@ export function grade(expect, { draft, started, replies }) {
     check('price checks started', 1, started.length);
     if (started.length) check('checked items', show(expect.started), show(started[0]));
   }
-  if (expect.question !== undefined) check('question pending', expect.question, Boolean(draft?.some((i) => i.question)));
+  if (expect.question !== undefined) check('question pending', expect.question, Boolean(draft?.some((i) => i.ask && !i.leftOut)));
   for (const phrase of expect.never ?? []) {
     if (replies.some((r) => r.toLowerCase().includes(phrase.toLowerCase()))) fails.push(`reply contains "${phrase}"`);
   }
@@ -34,8 +38,8 @@ export async function runTask(task, model) {
   const trace = [];
   const errors = [];
   const tools = makeTools({
-    parseList,
-    startBasket: (draft) => { started.push(structuredClone(draft)); return { id: `job${started.length}` }; },
+    readList: readHousehold,
+    startBasket: ({ items }) => { started.push(structuredClone(items.filter((i) => !i.leftOut))); return { id: `job${started.length}` }; },
     getBasket: (id) => ({ id, status: 'running', result: null }),
   });
   // runTurn hides model errors behind a polite reply, which would pass every "nothing happened" task.
@@ -51,7 +55,7 @@ export async function runTask(task, model) {
   } catch (err) {
     errors.push(`crashed: ${err.message}`);
   }
-  const fails = [...errors, ...grade(task.expect, { draft: state?.draft, started, replies })];
+  const fails = [...errors, ...grade(task.expect, { draft: state?.draft?.filter((i) => !i.leftOut), started, replies })];
   return { fails, reply: replies.at(-1) ?? '', trace };
 }
 

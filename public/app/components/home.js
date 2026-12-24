@@ -26,18 +26,20 @@ export function Home() {
   const connected = (accounts || []).filter((a) => a.connected && !a.expired);
   const needsSetup = accounts && !connected.length && !profile.pincode;
 
-  // Parse the latest text. Older requests are aborted and their answers ignored.
-  function parse(text) {
+  // Read the latest text. Older requests are aborted and their replies ignored.
+  // `sent` is the list as shown, to read it again after an answer.
+  function parse(text, sent) {
     clearTimeout(timer.current);
     ctrl.current?.abort();
     const n = ++seq.current;
-    if (!text.trim()) { setPending(false); setDraft({ items: [], parsedText: text }); return Promise.resolve([]); }
+    if (!text.trim()) { setPending(false); setDraft({ items: [], parsedText: text, answers: {} }); return Promise.resolve([]); }
     const c = new AbortController();
     ctrl.current = c;
     setPending(true);
-    return post('/api/jhola/parse', { text }, { signal: c.signal }).then(({ items }) => {
+    const body = { text, answers: getState().draft.answers || {}, ...(sent ? { items: sent } : {}) };
+    return post('/api/jhola/parse', body, { signal: c.signal }).then(({ items }) => {
       if (n !== seq.current) return null;
-      const old = new Map(getState().draft.items.filter((i) => i.edited).map((i) => [i.raw, i]));
+      const old = new Map(sent ? [] : getState().draft.items.filter((i) => i.edited).map((i) => [i.raw, i]));
       const merged = (items || []).map((i) => old.get(i.raw) || i);
       setDraft({ items: merged, parsedText: text });
       setPending(false);
@@ -71,8 +73,20 @@ export function Home() {
   }
   function useExample(text) { setDraft({ text, items: [] }); parse(text); }
 
+  // An answer given before an edit no longer applies to what the item says now.
+  const without = (id) => Object.fromEntries(Object.entries(draft.answers || {}).filter(([key]) => key !== id));
   function editItem(k, patch) {
-    setDraft({ items: draft.items.map((it, i) => (i === k ? { ...it, ...patch, question: null, edited: true } : it)) });
+    setDraft({
+      items: draft.items.map((it, i) => (i === k ? { ...it, ...patch, ask: null, note: null, asWritten: false, edited: true } : it)),
+      answers: without(draft.items[k].id),
+    });
+  }
+  // One tap on an option (none: take the answer back), then the server reads the list again.
+  function answer(id, option) {
+    setDraft({ answers: option ? { ...draft.answers, [id]: option } : without(id) });
+    const now = getState().draft;
+    setErr('');
+    parse(now.text, now.text === now.parsedText ? now.items : undefined);
   }
   function removeItem(k) { setDraft({ items: draft.items.filter((_, i) => i !== k) }); }
   function toggleApp(a) {
@@ -89,17 +103,22 @@ export function Home() {
       let items = s.draft.items;
       if (pending || s.draft.parsedText !== s.draft.text) items = (await parse(s.draft.text)) || [];
       items = items.filter((i) => String(i.name || '').trim());
+      const { parsedText, answers = {} } = getState().draft;
       if (!items.length) { setErr('Type what you need first, for example "doodh 2, atta 5kg".'); return; }
-      if (items.some((i) => i.question)) { setErr('Please check the questions under your items first.'); return; }
+      if (items.some((i) => i.ask && !i.leftOut)) { setErr('Please check the questions under your items first.'); return; }
       if (!apps.length) { setErr('Pick at least one app under "Which apps".'); return; }
-      const body = { items: items.map(({ edited, raw, question, ...i }) => i), apps };
-      const { id } = await post('/api/jhola', body);
+      const { id } = await post('/api/jhola', { text: parsedText, items, answers, apps });
+      // A medicine or allergy question is asked again for the next check.
+      setDraft({ answers: {} });
       rememberJob(id);
       watchJob(id);
       loadJobList();
       navigate(`basket/${id}`);
     } catch (ex) {
-      if (ex.code === 'busy' || ex.status === 409) {
+      if (ex.code === 'needs_answers') {
+        setDraft({ items: ex.data.items || [] });
+        setErr('Please check the questions under your items first.');
+      } else if (ex.code === 'busy' || ex.status === 409) {
         const id = ex.data?.id || ex.data?.jobId;
         toast('Jhola is already working on a list. Showing it now.');
         if (id) { watchJob(id); navigate(`basket/${id}`); }
@@ -108,7 +127,7 @@ export function Home() {
   }
 
   const items = draft.items;
-  const asking = !pending && items.some((i) => i.question);
+  const asking = !pending && items.some((i) => i.ask && !i.leftOut);
   const showSkeleton = pending && !items.length && draft.text.trim();
   const usuals = [...(household?.usuals || [])].sort((a, b) => !!b.due - !!a.due);
 
@@ -143,7 +162,8 @@ export function Home() {
       ${showSkeleton && html`<div class="items" aria-busy="true"><div class="skel"></div><div class="skel" style="width:70%"></div></div>`}
       ${items.length > 0 && html`<div class="items" aria-live="polite">
         <h2 class="items-title">I understood ${items.length === 1 ? '1 item' : `${items.length} items`}</h2>
-        ${items.map((it, k) => html`<${ItemRow} key=${it.id || k} it=${it} k=${k} onEdit=${editItem} onRemove=${removeItem} />`)}
+        ${items.map((it, k) => html`<${ItemRow} key=${it.id || k} it=${it} k=${k} onEdit=${editItem} onRemove=${removeItem} onAnswer=${answer}
+          answered=${!!draft.answers?.[it.id]} />`)}
       </div>`}
 
       <details class="apps-pick">
@@ -170,8 +190,12 @@ export function Home() {
 
 const usualName = (u) => (u.brand && !String(u.name).toLowerCase().includes(String(u.brand).toLowerCase()) ? `${u.brand} ${u.name}` : String(u.name));
 
-function ItemRow({ it, k, onEdit, onRemove }) {
+function ItemRow({ it, k, onEdit, onRemove, onAnswer, answered }) {
   const id = `it-${k}`;
+  if (it.leftOut) {
+    return html`<div class="item-row"><div class="note"><span aria-hidden="true">➖</span><span>${it.name}: ${it.note || 'Left out.'}</span>
+      ${answered && html`<button type="button" class="btn small" aria-label=${`Put back ${it.name}`} onClick=${() => onAnswer(it.id, null)}>Put it back</button>`}</div></div>`;
+  }
   return html`<div class="item-row">
     <div class="item-main">
       <label class="field grow"><span>Item</span>
@@ -185,8 +209,11 @@ function ItemRow({ it, k, onEdit, onRemove }) {
         </select></label>
       <button type="button" class="btn ghost icon" aria-label=${`Remove ${it.name}`} onClick=${() => onRemove(k)}>✕</button>
     </div>
-    ${it.question && html`<div class="note warn"><span aria-hidden="true">❓</span><span>${it.question}</span>
-      <button type="button" class="btn small" aria-label=${`This is right: ${it.name}`} onClick=${() => onEdit(k, {})}>This is right</button></div>`}
+    ${it.ask && html`<div class="note warn"><span aria-hidden="true">❓</span><span>${it.ask.text}</span>
+      <div class="chips" role="group" aria-label=${`Answers for ${it.name}`}>
+        ${it.ask.options.map((o) => html`<button type="button" class="chip-btn" key=${o.id} onClick=${() => onAnswer(it.id, o.id)}>${o.label}</button>`)}
+      </div></div>`}
+    ${!it.ask && it.note && html`<p class="muted small">${it.note}</p>`}
     <details class="item-more">
       <summary>Details${it.brand ? `: ${it.brand}` : ''}${it.allowSubstitute === false ? ' · exact only' : ''}</summary>
       <div class="item-detail">

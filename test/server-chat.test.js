@@ -88,7 +88,7 @@ test('demo chat: two turns start exactly one job, none in the first; byok stays 
   assert.equal((await say(demo, '   ', alice)).status, 400);
   assert.equal((await req(demo, 'GET', '/api/chat', { cookie: alice })).json.engine, 'rules');
 
-  const first = await say(demo, 'doodh 2 packet, atta 5kg', alice);
+  const first = await say(demo, 'sugar 2 kg, atta 5kg', alice);
   assert.equal(first.status, 200);
   assert.equal(first.json.jobId, null);
   assert.ok(first.json.items.length >= 2);
@@ -163,4 +163,28 @@ test('Claude engine: an overlapping message gets 409 busy', async () => {
   assert.equal((await first).json.reply, 'Namaste.');
   assert.equal((await say(home, 'aur kya')).status, 200);
   assert.ok(fetched.every((u) => u.startsWith('https://api.anthropic.com/')));
+});
+
+test('asked for a stream, the chat sends status, pieces of text and the whole answer', async () => {
+  await req(demo, 'DELETE', '/api/chat', { cookie: bob });
+  const { status, type, text } = await new Promise((resolve, reject) => {
+    const data = JSON.stringify({ text: 'sugar 2 kg' });
+    const q = http.request({ host: '127.0.0.1', port: demo.address().port, path: '/api/chat', method: 'POST', headers: { Cookie: bob, Accept: 'text/event-stream', 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { body += c; });
+      res.on('end', () => resolve({ status: res.statusCode, type: res.headers['content-type'], text: body }));
+    });
+    q.on('error', reject);
+    q.end(data);
+  });
+  assert.equal(status, 200);
+  assert.match(type, /^text\/event-stream/);
+  const events = text.split('\n\n').filter(Boolean).map((e) => JSON.parse(e.replace(/^data: /, '')));
+  const done = events.at(-1);
+  assert.equal(done.kind, 'done');
+  assert.equal(events[0].kind, 'status');
+  assert.ok(events.filter((e) => e.kind === 'text').length > 3);
+  assert.equal(events.filter((e) => e.kind === 'text').map((e) => e.delta).join(''), done.reply);
+  assert.equal(done.items[0].name, 'sugar');
 });

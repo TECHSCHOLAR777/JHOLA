@@ -46,7 +46,7 @@ async function until(id, status) {
   throw new Error(`job never became ${status}`);
 }
 async function start(cookie, extra = {}) {
-  const r = await call(cookie, 'POST', '/api/jhola', { items: ITEMS, ...extra });
+  const r = await call(cookie, 'POST', '/api/jhola', { items: ITEMS, answers: { a: 'milk:toned' }, ...extra });
   assert.equal(r.status, 200);
   return until(r.json.id, 'awaiting_approval');
 }
@@ -140,6 +140,35 @@ test('prices are reused per user and PIN code, unless fresh is asked for', async
   const moved = await start(alice);
   assert.equal(moved.usage.agentRuns, 3);
   await cancel(alice, moved);
+});
+
+test('no price check starts while a question is open, and confirmed words are kept', async () => {
+  const count = () => jobs.listJobs(uidOf('tf_bob_key_000002')).length;
+  const before = count();
+  const forged = { id: 'z', name: 'atta', quantity: 500000, unit: 'g', need: 'atta', spec: { type: 'wheat' }, sure: 'sure', ask: null };
+  for (const [body, about] of [[{ items: [forged] }, 'amount'], [{ items: [{ name: 'zorbex' }] }, 'name'], [{ text: 'dolo 650', items: null }, 'exact']]) {
+    const r = await call(bob, 'POST', '/api/jhola', body);
+    assert.deepEqual([r.status, r.json.code, r.json.questions[0].about], [422, 'needs_answers', about]);
+  }
+  assert.equal(count(), before);
+
+  const parsed = (await call(bob, 'POST', '/api/jhola/parse', { text: 'milok 1' })).json;
+  assert.equal(parsed.ready, false);
+  const { id } = parsed.items[0];
+  const started = await call(bob, 'POST', '/api/jhola', { text: 'milok 1', items: parsed.items, answers: { [id]: 'milk:toned' } });
+  assert.equal(started.status, 200);
+  const job = await until(started.json.id, 'awaiting_approval');
+  assert.deepEqual([job.approval.items[0].need, job.approval.items[0].spec.type], ['milk', 'toned']);
+  await cancel(bob, job);
+  assert.equal((await call(bob, 'POST', '/api/jhola/parse', { text: 'milok 1' })).json.items[0].ask.about, 'detail');
+
+  const rerun = await call(bob, 'POST', `/api/jobs/${job.id}/rerun`, {});
+  assert.equal(rerun.status, 200);
+  await cancel(bob, await until(rerun.json.id, 'awaiting_approval'));
+  const old = jobs.getJob(job.id);
+  old.input.source.answers = {};
+  const again = await call(bob, 'POST', `/api/jobs/${job.id}/rerun`, {});
+  assert.deepEqual([again.status, again.json.code], [422, 'needs_answers']);
 });
 
 test('household and usual prices show only the user\'s own history', async () => {

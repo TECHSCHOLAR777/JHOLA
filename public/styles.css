@@ -210,6 +210,7 @@ details[open] > summary::before { transform: rotate(90deg); }
 .chat-list li > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .chat-list .ask { flex-basis: 100%; }
 .chat-status { min-height: 1.55rem; }
+.chat-live { display: inline-block; margin-bottom: .4rem; }
 .chat-form { scroll-margin-bottom: calc(var(--nav-h) + 16px); }
 
 /* ---------- progress ---------- */

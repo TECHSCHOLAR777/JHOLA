@@ -49,19 +49,21 @@ export function Plan({ job }) {
   async function checkAgain() {
     const ok = await confirm({ title: 'Check prices again?', body: 'This plan closes and I check the same list again. It takes a few minutes. Nothing goes in a cart.', yes: 'Yes, check again', no: 'Keep my plan' });
     if (!ok) return;
-    const items = job.input?.items || a.items;
+    // What was typed and answered, so the server can read it all again.
+    const source = job.input?.source || { items: job.input?.items || a.items };
+    const items = source.items || job.input?.items || a.items;
     setBusy(true); setErr('');
     try { await answerJob(job.id, false); } catch (e) { setErr(e.message); setBusy(false); return; }
     // This screen closes once the plan is declined, so from here on use only app-wide helpers.
     try {
-      const { id } = await post('/api/jhola', { items, apps: job.input?.apps || a.apps, fresh: true });
+      const { id } = await post('/api/jhola', { ...source, apps: job.input?.apps || a.apps, fresh: true });
       rememberJob(id);
       watchJob(id);
       loadJobList();
       navigate(`basket/${id}`);
     } catch (e) {
-      const text = listText(items);
-      setDraft({ text, items, parsedText: text });
+      const text = source.text || listText(items);
+      setDraft({ text, items, parsedText: text, answers: source.answers || {} });
       navigate('basket');
       toast(e.message, 'bad');
     }

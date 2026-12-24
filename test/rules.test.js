@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { runTurn } from '../lib/assistant/agent.js';
 import { makeTools } from '../lib/assistant/tools.js';
 import { rulesModel } from '../lib/assistant/rules.js';
-import { parseList } from '../lib/basket/parse.js';
+import { readHousehold } from '../evals/run.js';
 
 function chat() {
   const started = [];
   const tools = makeTools({
-    parseList,
-    startBasket: (draft) => { started.push(draft); return { id: 'job1' }; },
+    readList: readHousehold,
+    startBasket: (list) => { started.push(list); return { id: 'job1' }; },
     getBasket: () => ({ status: 'running', result: null }),
   });
   let state = {};
@@ -48,19 +48,34 @@ test('the answer to a question replaces only that item', async () => {
   const c = chat();
   assert.match((await c.send('toor dal or moong dal 1kg, bread 2')).reply, /^Which one/);
   await c.send('toor dal');
-  assert.deepEqual(c.draft().map((i) => [i.name, i.quantity, i.unit, i.question]), [['toor dal', 1000, 'g', null], ['bread', 2, 'pc', null]]);
+  assert.deepEqual(c.draft().map((i) => [i.name, i.quantity, i.unit, i.ask]), [['toor dal', 1000, 'g', null], ['bread', 2, 'pc', null]]);
 });
 
 test('yes confirms a changed amount, leave it out removes the item', async () => {
   const c = chat();
   await c.send('atta 5 kg ya 10 kg, bread 1');
   await c.send('yes');
-  assert.deepEqual(c.draft().map((i) => [i.name, i.quantity, i.question]), [['atta', 5000, null], ['bread', 1, null]]);
+  assert.deepEqual(c.draft().map((i) => [i.name, i.quantity, i.ask]), [['atta', 5000, null], ['bread', 1, null]]);
 
   const d = chat();
   await d.send('milk or curd, bread 1');
   await d.send('leave it');
-  assert.deepEqual(d.draft().map((i) => i.name), ['bread']);
+  assert.deepEqual(d.draft().filter((i) => !i.leftOut).map((i) => i.name), ['bread']);
+});
+
+test('a question takes a one-tap or a typed answer, and blocks the check until then', async () => {
+  const c = chat();
+  assert.match((await c.send('atta 500 kg')).reply, /That is a lot.*\nYou can say: Yes, 500 kg, No, 5 kg, Leave it out\./);
+  assert.match((await c.send('yes, check prices')).reply, /That is a lot/);
+  await c.send('No, 5 kg');
+  assert.equal(c.draft()[0].quantity, 5000);
+  await c.send('yes');
+  assert.equal(c.started.length, 1);
+
+  const d = chat();
+  assert.match((await d.send('cooking oil, bread 1')).reply, /^Which oil/);
+  assert.match((await d.send('mustard')).reply, /Here is your list/);
+  assert.equal(d.draft()[0].spec.type, 'mustard');
 });
 
 test('at most one tool call per message', async () => {
