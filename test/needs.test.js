@@ -109,7 +109,7 @@ test('a product that only contains a need word is not that need', () => {
 });
 
 test('hard lines: no suggestion, no default, no any', () => {
-  for (const name of ['dolo 650', 'crocin', 'paracetmol', 'thyroxine 50 mcg', 'cerelac', 'cerelak', 'baby milk', 'pampers', 'cough syrup', 'dawai']) {
+  for (const name of ['dolo 650', 'crocin', 'paracetmol', 'thyroxine 50 mcg', 'cerelac', 'cerelak', 'baby milk', 'pampers', 'cough syrup']) {
     const it = item(name);
     const [r] = resolve([it], { words: { [name]: 'milk' }, usuals: [{ need: 'milk', spec: { type: 'toned' } }] });
     assert.equal(r.hardLine, true, name);
@@ -409,4 +409,27 @@ test('named Indian items', () => {
   assert.deepEqual(read('safed til'), [['sesame', null, null]]);
   assert.deepEqual(read('achar aam ka'), [['pickle', null, null]]);
   assert.deepEqual(read('rin sabun'), [['soap', 'laundry', null]]);
+});
+
+test('a kind of thing asks which one, and a medicine is never guessed', () => {
+  const read = (text) => resolve(parseList(text))[0];
+  for (const text of ['sabzi', 'kuch meetha']) {
+    const r = read(text);
+    assert.equal(r.ask?.about, 'name', text);
+    assert.match(r.ask.text, /^Which /, text);
+    assert.ok(r.ask.options.length > 2 && !r.ask.options.some((o) => o.id.endsWith('words')), text);
+  }
+  const [item] = parseList('sabzi 1kg');
+  const chosen = resolve([item], { answers: { [item.id]: 'cat:potato' } })[0];
+  assert.deepEqual([chosen.need, chosen.quantity, chosen.unit, chosen.ask], ['potato', 1000, 'g', null]);
+  const medicine = read('mummy ke liye dawai');
+  assert.match(medicine.ask.text, /^Which medicine\?/);
+  assert.deepEqual(medicine.ask.options.map((o) => o.id), ['skip']);
+  assert.ok(read('crocin tablet').ask.options.length > 1, 'a named medicine can still be confirmed');
+});
+
+test('a misspelt Aashirvaad and "mirch hari" are read', () => {
+  const [atta] = parseList('ashirwad aata');
+  assert.deepEqual([atta.name, atta.brand], ['aashirvaad atta', 'aashirvaad']);
+  assert.equal(parseList('mirch hari')[0].name, 'green chilli');
 });

@@ -327,3 +327,29 @@ test(`shop names: ${SHOP.length} rows`, () => {
   assert.deepEqual(refused, []);
   assert.ok(ask.length < 0.15 * 30, `need a yes: ${ask}`);
 });
+
+// Raw produce: a word before the name is not a brand, it may be what was done to it.
+test('a prepared or frozen form of a raw need is wrong; an unknown word before it needs a yes', () => {
+  const kind = (name, product) => fit(g(name), product, parsePack('')).kind;
+  for (const [name, product] of [
+    ['potato', 'McCain French Fries Potato'], ['peas', 'Frozen Green Peas'], ['tomato', 'Kissan Tomato Ketchup'], ['garlic', 'Ginger Garlic Paste'],
+    ['lemon', 'Lemon Pickle'], ['onion', 'Onion Rings Frozen'], ['banana', 'Yellow Banana Chips'], ['coriander', 'Everest Coriander Powder'],
+  ]) assert.equal(kind(name, product), 'wrong', product);
+  assert.equal(kind('potato', 'McCain Smiles Potato'), 'substitute');
+  assert.equal(kind('garlic', 'Ginger Garlic'), 'substitute');
+});
+
+test('everyday shop names need no yes', () => {
+  for (const [name, product] of [
+    ['spinach', 'Palak (Spinach) Bunch'], ['mango', 'Alphonso Mango Ratnagiri'], ['moong dal', 'Organic Tattva Moong Dal Yellow Split'],
+    ['rajma', 'Rajma Chitra 24 Mantra'], ['honey', 'Honey Dabur Squeezy'],
+  ]) assert.equal(fit(g(name), product, parsePack('')).kind, 'exact', product);
+});
+
+test('another food named before ours needs a yes, and seeds are not leaves', () => {
+  const kind = (name, need, product) => fit({ name, need, spec: {} }, product, { size: 100, unit: 'g', count: 1 }).kind;
+  assert.equal(kind('butter', 'butter', 'Nutralite Garlic Butter'), 'substitute');
+  assert.equal(kind('butter', 'butter', 'Amul Butter'), 'exact');
+  assert.equal(kind('coriander leaves', 'coriander', 'Coriander Seeds'), 'wrong');
+  assert.equal(kind('besan', 'besan', 'Fortune Chana Besan'), 'exact');
+});
