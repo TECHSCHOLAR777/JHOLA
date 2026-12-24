@@ -148,3 +148,14 @@ test('a smaller unit right after joins the same amount', () => {
   assert.deepEqual(one('1 kg 500 g aloo'), ['potato', 1500, 'g', null]);
   assert.deepEqual(one('milk 1 l 500 ml'), ['milk', 1500, 'ml', null]);
 });
+
+test('polite words around a product are not part of its name', () => {
+  const names = (t) => parseList(t).map((i) => [i.name, i.quantity]);
+  assert.deepEqual(names('please get me half kg paneer'), [['paneer', 500]]);
+  assert.deepEqual(names('mujhe doodh 1 litre chahiye'), [['milk', 1000]]);
+  assert.deepEqual(names('i need bread 2, eggs 6 de do'), [['bread', 2], ['eggs', 6]]);
+});
+
+test('a long sentence is asked about, not bought', () => {
+  assert.match(parseList('beta today the weather is very nice outside')[0].question, /not sure/);
+});
