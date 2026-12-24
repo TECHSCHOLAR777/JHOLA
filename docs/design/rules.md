@@ -67,6 +67,23 @@ Something it cannot say, such as "buy 2 get 1", is kept as text, shown to the pe
 
 Pages also disagree. One says a Kotak offer runs to March 2027, the bank's own page said it ended in November. In one month Zepto's handling fee was reported as ₹13 and as ₹0. Only the shop's bill settles it.
 
+### What a rule means, exactly
+
+Settled by 29 bills worked out by hand in `test/fixtures/bills.js`, before the bill function exists.
+
+| Question | Answer |
+| --- | --- |
+| Part of a paisa | A charge rounds up, a discount rounds down |
+| Tax on a charge | `tax: 18` beside the amount |
+| Kind of goods unknown | Does not count for an offer that leaves some kinds out |
+| Several cards | One card must meet every condition. Facts of two cards are never mixed |
+| Several offers | At most one per slot. Choose the set with the lowest bill, which may mean skipping a shop code to keep a bigger card offer |
+| Order | `after` is goods less the shop code. A line on `goods` ignores discounts; a shop that differs gets a rule on `after` |
+| Discount above the goods | Stops at the goods. Charges are still paid |
+| Card offers | Only in the "maybe" total. Cashback is in neither |
+| Last day | Counts until midnight in India |
+| Empty cart | No charges |
+
 ## From page to total
 
 | Step | Who | What |
