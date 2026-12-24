@@ -1,6 +1,14 @@
 // Shared building blocks: toasts, confirm dialog, skeletons, empty states, status rows.
-import { html, useEffect, useRef } from '../h.js';
+import { html, useEffect, useRef, useState } from '../h.js';
 import { useStore, dismissToast, closeDialog } from '../state.js';
+import { api } from '../api.js';
+
+// undefined = loading, null = could not be read (the screen then leaves that part out).
+export function useHousehold() {
+  const [data, setData] = useState(undefined);
+  useEffect(() => { api('/api/household').then(setData, () => setData(null)); }, []);
+  return data;
+}
 
 export function Toasts() {
   const { toasts } = useStore();

@@ -260,5 +260,6 @@ function closeAllStreams() {
 }
 
 // Answers for the approval gate. Returns the server's ok flag.
-export const answerJob = (id, approved, data) => post(`/api/jobs/${encodeURIComponent(id)}/approve`, { approved, data });
+// pin: the family PIN, sent once to allow a plan that is over the family's limits.
+export const answerJob = (id, approved, data, pin) => post(`/api/jobs/${encodeURIComponent(id)}/approve`, { approved, data, ...(pin ? { pin } : {}) });
 export const cancelJob = (id) => post(`/api/jobs/${encodeURIComponent(id)}/cancel`);

@@ -190,6 +190,15 @@ details[open] > summary::before { transform: rotate(90deg); }
   .item-detail { grid-template-columns: 1fr; }
 }
 .apps-pick { margin: .6rem 0; }
+.usuals-title { flex-basis: 100%; margin: 0; font-size: 1.1rem; }
+.chip-btn.usual { border-style: solid; }
+.chip-btn.due { border-color: var(--warn); background: var(--warn-soft); }
+.voice { margin: .6rem 0; }
+.voice-row { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; }
+.voice-lang { display: flex; gap: .5rem; align-items: center; font-weight: 700; }
+.voice-lang select { width: auto; }
+.voice-msg { font-weight: 700; margin: .3rem 0; }
+.voice-msg:empty { margin: 0; }
 
 /* ---------- chat ---------- */
 .chat-log { display: flex; flex-direction: column; gap: .6rem; margin-bottom: .8rem; }
@@ -234,7 +243,8 @@ details[open] > summary::before { transform: rotate(90deg); }
 .lines .row-btns { grid-column: 1 / -1; margin-top: .2rem; }
 .lines .swap { grid-column: 1 / -1; }
 .line-main { display: flex; flex-direction: column; }
-.line-price { font-weight: 800; }
+.line-price { font-weight: 800; text-align: right; }
+.usual-price { display: block; font-size: .9rem; font-weight: 600; color: var(--ink-2); }
 .swap { display: flex; gap: .6rem; align-items: end; flex-wrap: wrap; }
 .swap .field { flex: 1; min-width: 14rem; }
 .fee-list { margin: .4rem 0; }

@@ -4,6 +4,7 @@ import { api, post, del } from '../api.js';
 import { useStore, getState, setState, confirm, watchJob, rememberJob, loadJobList } from '../state.js';
 import { qtyLabel } from '../util.js';
 import { ErrorNote } from './ui.js';
+import { Speak, addWords } from './voice.js';
 
 const STARTERS = ['doodh 2 packet, atta 5kg, maggi 4', 'amul butter 2, anda 12, bread', 'What can you do?'];
 
@@ -121,6 +122,7 @@ export function Chat() {
           onInput=${(e) => setChat({ text: e.currentTarget.value })} onKeyDown=${onKeyDown}></textarea>
       </label>
       <p id="chat-hint" class="muted small">Press Enter to send. Shift and Enter makes a new line.</p>
+      <${Speak} disabled=${waiting} onWords=${(words) => setChat({ text: addWords(getState().chat.text, words) })} />
       <div class="actions">
         ${messages.length > 0 && html`<button type="button" class="btn ghost" disabled=${waiting} onClick=${startOver}>Start over</button>`}
         <button type="submit" class="btn primary big" disabled=${waiting || !loaded || !text.trim()}>Send</button>

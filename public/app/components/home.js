@@ -4,8 +4,9 @@ import { APPS } from '/lib/basket.js';
 import { post } from '../api.js';
 import { useStore, getState, setDraft, toast, rememberJob, watchJob, loadJobList } from '../state.js';
 import { navigate } from '../router.js';
-import { greeting, appName, joinNames } from '../util.js';
-import { ErrorNote } from './ui.js';
+import { greeting, appName, joinNames, listText } from '../util.js';
+import { ErrorNote, useHousehold } from './ui.js';
+import { Speak, addWords } from './voice.js';
 
 const EXAMPLES = ['doodh 2 packet, atta 5kg, maggi 4, dhaniya', 'amul butter 2, anda 12, bread, kela 6', 'chai patti 500g, cheeni 1kg, parle-g 4'];
 const UNITS = [['pc', 'pieces'], ['g', 'grams'], ['ml', 'ml']];
@@ -16,6 +17,7 @@ export function Home() {
   const [pending, setPending] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [err, setErr] = useState('');
+  const household = useHousehold();
   const ctrl = useRef(null);
   const seq = useRef(0);
   const timer = useRef(null);
@@ -49,13 +51,23 @@ export function Home() {
   }
   useEffect(() => () => { clearTimeout(timer.current); ctrl.current?.abort(); }, []);
 
-  function onText(e) {
-    const text = e.currentTarget.value;
+  function changeText(text) {
     setDraft({ text });
     setErr('');
     clearTimeout(timer.current);
     setPending(true);
     timer.current = setTimeout(() => parse(text), 400);
+  }
+  // A usual already typed or already read from the list is not added again.
+  function addUsual(u) {
+    const { text, items } = getState().draft;
+    const low = (v) => String(v || '').trim().toLowerCase();
+    const bare = (v) => low(v).replace(/\d+(\.\d+)?\s*((kg|g|ml|l)(?![a-z]))?/g, ' ').replace(/\s+/g, ' ').trim();
+    const full = usualName(u);
+    const there = items.some((i) => low(i.name) === low(u.name) && (!i.brand || !u.brand || low(i.brand) === low(u.brand)))
+      || text.split(/[,\n]+/).some((part) => [bare(u.name), bare(full)].includes(bare(part)));
+    if (there) return toast(`${full} is already in your list.`);
+    changeText(addWords(text, listText([{ ...u, name: full }])));
   }
   function useExample(text) { setDraft({ text, items: [] }); parse(text); }
 
@@ -98,6 +110,7 @@ export function Home() {
   const items = draft.items;
   const asking = !pending && items.some((i) => i.question);
   const showSkeleton = pending && !items.length && draft.text.trim();
+  const usuals = [...(household?.usuals || [])].sort((a, b) => !!b.due - !!a.due);
 
   return html`<section class="home">
     <h1 class="hello">${greeting(profile.full_name)}</h1>
@@ -107,13 +120,20 @@ export function Home() {
       <span>Ask your family to finish setup first: add your address and connect an app.</span>
       <a class="btn small" href="#/family">Open Family</a></div>`}
 
+    ${usuals.length > 0 && html`<div class="chips" role="group" aria-labelledby="usuals-title">
+      <h2 id="usuals-title" class="usuals-title">Your usuals <span class="muted small">Tap to add</span></h2>
+      ${usuals.map((u) => html`<button type="button" class=${`chip-btn usual ${u.due ? 'due' : ''}`} key=${`${u.name}|${u.brand}|${u.unit}`} onClick=${() => addUsual(u)}>
+        + ${usualName(u)}${u.due && html` <span class="tag-warn">· running low?</span>`}</button>`)}
+    </div>`}
+
     <form class="list-form" onSubmit=${submit}>
       <label class="field big-field">
         <span class="field-title">Your list</span>
-        <textarea rows="4" maxlength="2000" value=${draft.text} onInput=${onText}
+        <textarea rows="4" maxlength="2000" value=${draft.text} onInput=${(e) => changeText(e.currentTarget.value)}
           placeholder="doodh 2 packet, atta 5kg, maggi 4, dhaniya" aria-describedby="list-hint"></textarea>
       </label>
       <p id="list-hint" class="muted">Separate items with commas or new lines. Hindi words are fine.</p>
+      <${Speak} disabled=${submitting} onWords=${(words) => changeText(addWords(getState().draft.text, words))} />
 
       <div class="chips" role="group" aria-label="Examples">
         <span class="muted">Try:</span>
@@ -147,6 +167,8 @@ export function Home() {
     </form>
   </section>`;
 }
+
+const usualName = (u) => (u.brand && !String(u.name).toLowerCase().includes(String(u.brand).toLowerCase()) ? `${u.brand} ${u.name}` : String(u.name));
 
 function ItemRow({ it, k, onEdit, onRemove }) {
   const id = `it-${k}`;

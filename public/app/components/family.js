@@ -3,8 +3,8 @@ import { html, useEffect, useState } from '../h.js';
 import { APPS } from '/lib/basket.js';
 import { del } from '../api.js';
 import { useStore, setState, unlockFamily, saveProfile, saveSettings, loadAccounts, loadFees, loadJobList, loadWallet, toast, confirm, logout } from '../state.js';
-import { appName, ago } from '../util.js';
-import { Skeleton, ErrorNote } from './ui.js';
+import { appName, ago, rs } from '../util.js';
+import { Skeleton, ErrorNote, useHousehold } from './ui.js';
 import { KeySteps } from './login.js';
 
 export function Family() {
@@ -15,6 +15,8 @@ export function Family() {
     <h1>Family settings</h1>
     <p class="lede">For the person who sets up Jhola. Connect the grocery apps once and add the delivery address.</p>
     ${me.authMode === 'byok' && html`<${KeySection} />`}
+    <${Savings} />
+    <${Limits} />
     <${Apps} />
     <${Me} />
     <${Prefs} />
@@ -52,6 +54,50 @@ function PinGate() {
 function Section({ id, title, children, hint }) {
   return html`<section class="card fam-section" aria-labelledby=${id}>
     <h2 id=${id}>${title}</h2>${hint && html`<p class="muted">${hint}</p>`}${children}</section>`;
+}
+
+function Savings() {
+  const household = useHousehold();
+  const s = household?.savings;
+  if (household === null || (household && !s)) return null;
+  return html`<${Section} id="fam-save" title="Savings" hint="Compared with buying everything from one app.">
+    ${!s ? html`<div class="skel"></div>` : html`<dl class="stats">
+      <div><dt>Saved this month</dt><dd>${rs(s.savedThisMonth)}</dd></div>
+      <div><dt>Saved in all</dt><dd>${rs(s.saved)}</dd></div>
+      <div><dt>Baskets</dt><dd>${s.baskets}</dd></div>
+    </dl>
+    ${s.notComparable > 0 && html`<p class="muted small">${s.notComparable === 1 ? '1 basket' : `${s.notComparable} baskets`} could not be compared, so no saving is counted for ${s.notComparable === 1 ? 'it' : 'them'}.</p>`}`}
+  </${Section}>`;
+}
+
+function Limits() {
+  const { settings } = useStore();
+  const [max, setMax] = useState(settings.limits?.maxTotal ?? '');
+  const [avoid, setAvoid] = useState((settings.limits?.avoid || []).join(', '));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  async function save(e) {
+    e.preventDefault();
+    const maxTotal = String(max).trim() === '' ? null : Number(max);
+    if (maxTotal !== null && !(maxTotal > 0)) return setErr('The amount should be more than 0, or left empty.');
+    setBusy(true); setErr('');
+    try {
+      await saveSettings({ limits: { maxTotal, avoid: avoid.split(/[,\n]+/).map((x) => x.trim()).filter(Boolean) } });
+      toast('Limits saved.', 'good');
+    } catch (ex) { setErr(ex.message); }
+    setBusy(false);
+  }
+  return html`<${Section} id="fam-limits" title="Limits"
+    hint=${settings.hasPin ? 'Jhola stops a basket that breaks these. The family PIN can allow it once.' : 'Jhola stops a basket that breaks these. Set a family PIN below to be able to allow one once.'}>
+    <form onSubmit=${save}>
+      <label class="field"><span>Most to spend per basket (₹), empty for no limit</span>
+        <input type="number" min="1" inputmode="numeric" value=${max} onInput=${(e) => setMax(e.currentTarget.value)} /></label>
+      <label class="field"><span>Items to avoid, with commas between them</span>
+        <textarea rows="2" maxlength="1000" value=${avoid} placeholder="namkeen, cold drink" onInput=${(e) => setAvoid(e.currentTarget.value)}></textarea></label>
+      <${ErrorNote} msg=${err} />
+      <div class="actions"><button class="btn primary" disabled=${busy}>${busy ? 'Saving…' : 'Save limits'}</button></div>
+    </form>
+  </${Section}>`;
 }
 
 function Apps() {

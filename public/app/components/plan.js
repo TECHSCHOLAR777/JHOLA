@@ -1,8 +1,10 @@
 // Plan screen: "Pay ₹X · saves ₹Y", odd items first, one card per app, sticky "Fill my carts".
-import { html, useMemo, useState } from '../h.js';
+import { html, useEffect, useMemo, useState } from '../h.js';
 import { optimise } from '/lib/basket.js';
-import { useStore, answerJob, confirm } from '../state.js';
-import { appName, joinNames, rs, qtyLabel, plural } from '../util.js';
+import { api, post } from '../api.js';
+import { useStore, answerJob, confirm, setDraft, toast, rememberJob, watchJob, loadJobList } from '../state.js';
+import { navigate } from '../router.js';
+import { appName, joinNames, rs, qtyLabel, plural, listText } from '../util.js';
 import { ErrorNote } from './ui.js';
 
 const KIND_TEXT = { substitute: 'A different product', size_variant: 'A different size' };
@@ -31,6 +33,39 @@ export function Plan({ job }) {
     dropped.includes(id) || pl.lines.find((l) => l.itemId === id)?.app === app)) || r.best, [r, pinned, dropped]);
   const savings = r.bestSingle && p ? +(r.bestSingle.total - p.total).toFixed(2) : 0;
   const itemById = Object.fromEntries(a.items.map((i) => [i.id, i]));
+
+  const [usual, setUsual] = useState({});
+  useEffect(() => {
+    api(`/api/jobs/${encodeURIComponent(job.id)}/usual-prices`).then((d) => setUsual(d?.prices || {}), () => {});
+  }, [job.id]);
+  // The family's limit stopped this plan: the server's words, and the PIN typed to allow it once (memory only).
+  const [blocked, setBlocked] = useState('');
+  const [pin, setPin] = useState('');
+  useEffect(() => { setBlocked(''); setPin(''); }, [p]);
+
+  const reused = (a.apps || []).map((x) => job.basket?.status?.[x]).filter((s) => s?.source === 'reused' && s.seenAt);
+  const age = reused.length ? Math.max(1, Math.round((Date.now() - Math.min(...reused.map((s) => s.seenAt))) / 60000)) : 0;
+
+  async function checkAgain() {
+    const ok = await confirm({ title: 'Check prices again?', body: 'This plan closes and I check the same list again. It takes a few minutes. Nothing goes in a cart.', yes: 'Yes, check again', no: 'Keep my plan' });
+    if (!ok) return;
+    const items = job.input?.items || a.items;
+    setBusy(true); setErr('');
+    try { await answerJob(job.id, false); } catch (e) { setErr(e.message); setBusy(false); return; }
+    // This screen closes once the plan is declined, so from here on use only app-wide helpers.
+    try {
+      const { id } = await post('/api/jhola', { items, apps: job.input?.apps || a.apps, fresh: true });
+      rememberJob(id);
+      watchJob(id);
+      loadJobList();
+      navigate(`basket/${id}`);
+    } catch (e) {
+      const text = listText(items);
+      setDraft({ text, items, parsedText: text });
+      navigate('basket');
+      toast(e.message, 'bad');
+    }
+  }
 
   const drop = (id) => { setDropped((d) => (d.includes(id) ? d : [...d, id])); setSwapping(null); };
   const restore = (id) => setDropped((d) => d.filter((x) => x !== id));
@@ -70,9 +105,12 @@ export function Plan({ job }) {
     });
     if (!ok) return;
     setBusy(true); setErr('');
+    const once = pin;
+    setPin('');
     const plan = { apps: p.apps, total: p.total, lines: p.lines.map((l) => ({ itemId: l.itemId, app: l.app, productName: l.offer.productName, packs: l.packs })) };
-    try { await answerJob(job.id, true, { plan, fees: baseFees }); } catch (e) {
-      setErr(e.status === 409 ? 'This plan has closed. Go back to Basket and try again.' : e.message);
+    try { await answerJob(job.id, true, { plan, fees: baseFees }, once); } catch (e) {
+      if (e.code === 'over_limit' || e.code === 'avoid_item') setBlocked(e.data.message || e.message);
+      else setErr(e.code === 'bad_pin' ? 'That PIN is not right.' : e.status === 409 ? 'This plan has closed. Go back to Basket and try again.' : e.message);
       setBusy(false);
     }
   }
@@ -89,6 +127,10 @@ export function Plan({ job }) {
       ${a.expiresAt && html`<p class="muted small">Please decide by ${new Date(a.expiresAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}. After that I cancel and nothing goes in a cart.</p>`}
     </div>
 
+    ${age > 0 && html`<div class="note"><span aria-hidden="true">🕒</span>
+      <span>Prices from ${plural(age, 'minute')} ago</span>
+      <button class="btn small" onClick=${checkAgain} disabled=${busy}>Check again</button></div>`}
+
     ${notConnected.length > 0 && html`<div class="note warn"><span aria-hidden="true">🔑</span>
       <span>${joinNames(notConnected.map(appName))} ${notConnected.length > 1 ? 'are' : 'is'} not logged in, so I cannot fill that cart. Ask your family to connect it, or pick another app below.</span></div>`}
 
@@ -98,7 +140,7 @@ export function Plan({ job }) {
         const l = lineOf[it.id];
         return html`<div class="odd" key=${it.id}>
           <p><span class="muted">You asked for</span> <b>${it.name}</b> ${it.unit !== 'pc' || it.quantity > 1 ? qtyLabel(it) : ''}${it.brand ? ` (${it.brand})` : ''}</p>
-          ${l ? html`<p><span class="muted">I found</span> <b>${l.offer.productName}</b> ${`${l.offer.packLabel}${l.packs > 1 ? ` × ${l.packs}` : ''} on ${appName(l.app)} for `}<b>${rs(l.offer.lineCost)}</b> · <span class="tag-warn">${KIND_TEXT[l.offer.matchKind] || 'Different'}</span></p>`
+          ${l ? html`<p><span class="muted">I found</span> <b>${l.offer.productName}</b> ${`${l.offer.packLabel}${l.packs > 1 ? ` × ${l.packs}` : ''} on ${appName(l.app)} for `}<b>${rs(l.offer.lineCost)}</b><${Usual} prices=${usual} line=${l} /> · <span class="tag-warn">${KIND_TEXT[l.offer.matchKind] || 'Different'}</span></p>`
             : html`<p class="tag-bad">Not found on any app.</p>`}
           ${swapping === it.id && html`<${SwapPicker} a=${a} it=${it} line=${l} onPick=${(v) => swap(it.id, v)} onClose=${() => setSwapping(null)} />`}
           <div class="row-btns">
@@ -119,7 +161,7 @@ export function Plan({ job }) {
         ${lines.length ? html`<ul class="lines">${lines.map((l) => html`<li key=${l.itemId}>
           <div class="line-main"><span>${l.offer.productName}</span>
             <span class="muted">${l.packs > 1 ? `${l.packs} × ` : ''}${l.offer.packLabel || itemById[l.itemId]?.name}</span></div>
-          <span class="line-price">${rs(l.offer.lineCost)}</span>
+          <span class="line-price">${rs(l.offer.lineCost)}<${Usual} prices=${usual} line=${l} /></span>
           ${swapping === l.itemId && html`<${SwapPicker} a=${a} it=${itemById[l.itemId]} line=${l} onPick=${(v) => swap(l.itemId, v)} onClose=${() => setSwapping(null)} />`}
           <div class="row-btns">
             ${hasOptions(a, l.itemId) && html`<button class="btn small ghost" onClick=${() => setSwapping(l.itemId)}>Change</button>`}
@@ -155,12 +197,31 @@ export function Plan({ job }) {
       </fieldset>
     </details>`}
 
+    ${blocked && html`<div class="card warn-block" role="alert">
+      <p><b>${blocked}</b></p>
+      ${settings?.hasPin ? html`<label class="field"><span>Family PIN, to allow it this once</span>
+          <input type="password" inputmode="numeric" autocomplete="off" maxlength="6" value=${pin}
+            onInput=${(e) => setPin(e.currentTarget.value.replace(/\D/g, ''))} /></label>
+        <div class="actions"><button class="btn primary" onClick=${approve} disabled=${busy || pin.length < 4}>Allow once</button></div>`
+        : html`<p>Change the list, or ask your family to change the limit.</p>`}
+    </div>`}
+
     <${ErrorNote} msg=${err} />
     <div class="sticky-bar">
       <${CancelButton} job=${job} disabled=${busy} />
       <button class="btn primary big" onClick=${approve} disabled=${busy}>${busy ? 'Starting…' : 'Fill my carts'}</button>
     </div>
   </section>`;
+}
+
+// Shown only when today's price is 5% or more away from the usual one. Usual prices are per pack.
+function Usual({ prices, line }) {
+  const o = line.offer;
+  const was = prices[`${line.app}|${o.productName}|${o.packLabel || ''}`];
+  if (!(was > 0) || Math.abs(o.price - was) < was * 0.05) return null;
+  const diff = Math.round((o.price - was) * line.packs);
+  if (!diff) return null;
+  return html`<span class="usual-price">usually ${rs(was * line.packs)} · <b>${rs(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than usual</b></span>`;
 }
 
 const hasOptions = (a, id) => a.apps.reduce((n, app) => n + (a.offers[id]?.[app]?.length || 0), 0) > 1;

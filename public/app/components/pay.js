@@ -1,6 +1,6 @@
 // Pay screen: one card per filled cart, total to pay, "Pay on <app>". Jhola never pays.
 import { html } from '../h.js';
-import { setState, setDraft } from '../state.js';
+import { useStore, setState, setDraft } from '../state.js';
 import { navigate } from '../router.js';
 import { appName, joinNames, rs, plural } from '../util.js';
 
@@ -11,6 +11,7 @@ const NOT_FILLED = {
 };
 
 export function Carts({ job }) {
+  const demo = useStore().settings?.demo === true;
   const r = job.result;
   const filled = r.carts.filter((c) => c.state === 'filled');
   const total = filled.reduce((s, c) => s + (Number(c.actual ?? c.planned) || 0), 0);
@@ -38,6 +39,8 @@ export function Carts({ job }) {
         </div>`;
       }
       const k = c.cart || {};
+      // The app may report a price per pack or for the whole line; the item total tells which.
+      const whole = Math.abs((k.lines || []).reduce((s, l) => s + Number(l.price), 0) - k.item_total) < 1;
       const ch = changes.get(c.app);
       const changed = c.priceChanged || ch || (c.diff != null && Math.abs(c.diff) > 10);
       const diff = ch ? ch.actual - ch.planned : c.diff;
@@ -48,7 +51,7 @@ export function Carts({ job }) {
         ${k.removed_existing && html`<p class="muted">I removed things that were already in this cart.</p>`}
         <ul class="lines">${(k.lines || []).map((l, i) => html`<li key=${i}>
           <div class="line-main"><span>${l.name}</span><span class="muted">${l.qty > 1 ? `${l.qty} × ` : ''}${l.pack || ''}</span></div>
-          <span class="line-price">${rs(l.price)}</span></li>`)}</ul>
+          <span class="line-price">${rs(whole || !(l.qty > 1) ? l.price : l.price * l.qty)}</span></li>`)}</ul>
         ${k.missing?.length > 0 && html`<p class="note bad"><span aria-hidden="true">❗</span><span>Not in the cart: ${k.missing.join(', ')}</span></p>`}
         <details class="fees"><summary>Details: fees</summary>
           <dl class="fee-list">
@@ -61,8 +64,9 @@ export function Carts({ job }) {
           </dl>
           <p class="muted small">I planned ${rs(c.planned)}.</p>
         </details>
-        <button class="btn primary big wide" onClick=${() => setState({ win: { app: c.app, purpose: 'pay' } })}>Pay on ${name}</button>
-        <p class="muted small">Opens your own ${name} so you can pay with your UPI. You can also open the ${name} app on your phone: the cart is on your account.</p>
+        ${demo ? html`<p class="note"><span aria-hidden="true">🔒</span><span>Payment is off in the demo</span></p>`
+          : html`<button class="btn primary big wide" onClick=${() => setState({ win: { app: c.app, purpose: 'pay' } })}>Pay on ${name}</button>
+        <p class="muted small">Opens your own ${name} so you can pay with your UPI. You can also open the ${name} app on your phone: the cart is on your account.</p>`}
       </div>`;
     })}
 
