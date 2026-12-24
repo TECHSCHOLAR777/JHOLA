@@ -43,6 +43,7 @@ What went wrong, why, and what now stops it.. Every "fixed" row has a test.
 | Network error while opening a browser | May be billed twice | All calls were retried alike | Fixed |
 | Crash during a check | Agents keep running | Run ids were only in memory | Fixed |
 | Side features | Spent outside the basket rules | Each had its own door | Fixed |
+| Solver, percent of all goods with a minimum that leaves milk out | Called a plan proven best when a cheaper one existed, 11 in 31,949 | The limit left milk out of the discount too. The builder's random baskets never had this rule, so its 5,000 checks passed | Fixed, and that rule added to the test baskets |
 
 **Lesson:** count and limit money at the one place it leaves.
 

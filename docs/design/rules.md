@@ -48,7 +48,7 @@ Closed on purpose, so an agent can describe a new charge but cannot invent behav
 | Facts about the cart | `goods`, `counted` (goods that qualify), `after` (after shop discounts), `packs` |
 | Facts about the moment | `hour`, `weekday`, `date`, `demand` (rain or rush notice seen) |
 | Facts about the person | `member`, `bank`, `network`, `type`, `tier`, `product`, `payBy`, `channel`, `used`, `firstOrder` |
-| Comparisons | `=`, `!=`, `<`, `>=`, `in`. All must hold |
+| Comparisons | `=`, `!=`, `<`, `>`, `>=`, `in`. All must hold |
 
 Something it cannot say, such as "buy 2 get 1", is kept as text, shown to the person, and not counted. The same goes for an offer with even one condition we cannot express. When the same kind turns up often, we extend the language, with a test.
 

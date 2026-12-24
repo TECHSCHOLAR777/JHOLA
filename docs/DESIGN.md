@@ -18,6 +18,7 @@ Read only what your task needs:
 | [design/savings.md](design/savings.md) | change offers, discounts, cards or privacy of cards |
 | [design/optimiser.md](design/optimiser.md) | change how the list is split between carts |
 | [design/savings-flows.md](design/savings-flows.md) | change what the user sees around offers, splits and failures |
+| [design/optimiser-review.md](design/optimiser-review.md), [round 2](design/optimiser-review-2.md) | wonder why the savings design is the way it is |
 | [design/interface.md](design/interface.md) | change anything in `public/` |
 | [design/security.md](design/security.md) | add a route, a text box, a model call or an agent run |
 | [design/reliability.md](design/reliability.md) | touch jobs, retries, limits or storage |

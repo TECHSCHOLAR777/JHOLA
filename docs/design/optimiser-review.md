@@ -1,6 +1,6 @@
 # Attack on the optimiser and discount drafts
 
-2026-12-25. Against draft 1 of [optimiser.md](optimiser.md) and [savings.md](savings.md). No paid or logged-in requests.
+2026-12-25. Against draft 1 of [optimiser.md](optimiser.md) and [savings.md](savings.md). No paid or logged-in requests. Later findings, F22 to F30: [round 2](optimiser-review-2.md).
 
 ## Measured
 

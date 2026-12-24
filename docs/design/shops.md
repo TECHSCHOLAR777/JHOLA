@@ -47,27 +47,32 @@ The rest of Jhola does not know which way is used.
 
 ```js
 shop.search(items, address)   // products: id, name, pack, price, stock, sponsored
-shop.price(lines, address)    // the shop's own bill: [{ label, amount }], toPay, coupons (null = not known)
+shop.price(lines, address)    // only after approval: the shop's own bill: [{ label, amount }], toPay, coupons (null = not known)
 shop.fill(lines, address)     // only after approval
 shop.can                      // { search, price, fill, guest }
 ```
 
 `shop.price` is the big gain. The shop itself lists each charge and discount line on the bill, so rules come from real bills, not articles.
 
-## Reading and solving take turns
+## When a cart may be touched
+
+On Instamart, asking for the bill means changing the real cart. So:
 
 ```mermaid
 flowchart LR
-  A[Rules we know] --> B[Solver proposes carts]
-  B --> C[Shop prices those carts]
-  C --> D{Same as ours?}
-  D -- yes --> E[Show the plan]
-  D -- no --> F[Correct the rule] --> B
+  A[Search prices, read the cart] --> B[Solver, with the charges we know]
+  B --> C{Your yes, to these exact lines}
+  C --> D[One write per shop]
+  D --> E[Real bills]
+  E --> F{Another plan 20 rupees cheaper?}
+  F -- no --> G[You pay]
+  F -- yes --> H{New yes} --> I[Rewrite every cart, once]
 ```
 
-At most 3 rounds. The result is a plan whose bills came from the shops.
-
-**Open question, blocks the freeze.** Pricing a cart may change the person's real cart, and nothing may enter a cart before approval. Instamart documents a guest mode by location, which may price without touching the account. If that fails: only price a cart after approval, as today.
+- Nothing is written before a yes, not even to learn a price.
+- What is already in the cart is shown first: keep it, or replace it.
+- A yes covers the exact lines and one write per shop. A second fill rewrites or empties every cart filled before, so nothing is bought twice.
+- Guest pricing by location may allow a true bill before the yes. We use it only if a test shows it never touches the account.
 
 ## Safety
 

@@ -14,7 +14,7 @@ Measured numbers only. Last updated 2026-12-25. Targets are marked as targets.
 
 | Measure | Result |
 | --- | --- |
-| Automated tests | 301 pass, up from 21 at the start of this work |
+| Automated tests | 316 pass, up from 21 at the start of this work |
 | Known package security problems | 0 (`npm audit`) |
 | CI | Node 22 and 24 on every push |
 
@@ -57,6 +57,20 @@ A question costs a tap, a silent mistake costs money, so the first number comes 
 Between rounds 2 and 3 we added missing names one by one. It hardly helped on new lists. Before round 4 we changed the rule: an unknown word is searched as written and marked, and only near matches and risky items ask.
 
 A used input joins the test set, so each round needs new ones.
+
+### Splitting the list between shops
+
+Made-up baskets. The goal is the lowest total with ₹20 for each extra cart.
+
+| Check | Result |
+| --- | --- |
+| Bills worked out by hand before the code | 31 of 31 match |
+| Builder's check against trying everything | 5,000 baskets, 0 wrong |
+| Reviewer's own check, sharing no code | First run: **11 of 31,949 wrong but marked "proven"**. After the fix: 0 of 63,315 |
+| 25 items, 3 shops | Proven best in 98%, typical time 16 ms, slowest 300 ms |
+| 25 items, 4 shops | Proven best in 98.7%, typical time 59 ms, slowest 300 ms |
+
+Repeat with `npm run eval:split`. Not yet used in the app, and no real bill has been through it.
 
 ### Attacks on the money rules
 

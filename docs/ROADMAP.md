@@ -20,9 +20,9 @@ Updated 2026-12-25. What is left, most important first. Reasons are in [decision
 
 ## Building order
 
-1. Freeze savings and shops after review and one signed-in test.
-2. One gate for every start: a list with open questions cannot spend.
-3. Bill function, solver, offers, then cards. Gaps 1 to 5 land here.
+1. Done: one gate for every start, savings design frozen, bill function and solver.
+2. Solver in the app, with "is it worth it" (gap 2). Then address and existing cart (gaps 3 and 4).
+3. Live pricing on two shops (gap 1), then offers, then cards. Gap 5 lands here.
 4. Secrets check on every text box, and a held-out evaluation.
 5. Redesign all screens on the finished backend. Gaps 8 and 11 land here.
 6. Languages one at a time, each checked by a native speaker.
