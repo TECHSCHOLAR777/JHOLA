@@ -65,3 +65,16 @@ test('confirmed words are remembered, never for medicine or allergy', () => {
     assert.ok(readList({ text }, { words: poisoned })[0].ask, text);
   }
 });
+
+test('a choice typed the way its button says it is understood', async () => {
+  const { NEEDS } = await import('../lib/needs/catalog.js');
+  for (const need of NEEDS) {
+    for (const option of need.detail?.options ?? []) {
+      const [en] = need.names.en;
+      const label = option.label.toLowerCase().replace(/ \(.*\)/, '');
+      const text = label.includes(en) ? label : `${label} ${en}`;
+      const [item] = readList({ text: `${text} 1` });
+      assert.deepEqual([item.need, item.spec.type], [need.id, option.id], text);
+    }
+  }
+});
