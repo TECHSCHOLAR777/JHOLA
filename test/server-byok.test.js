@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jhola-byok-'));
 const PEPPER = 'test-pepper';
 const ENV_KEY = 'env-key-must-not-be-used';
-Object.assign(process.env, { JHOLA_DATA_DIR: dataDir, AUTH_MODE: 'byok', SERVER_PEPPER: PEPPER, SESSION_SECRET: 's', NODE_ENV: 'test', TINYFISH_API_KEY: ENV_KEY });
+Object.assign(process.env, { JHOLA_DATA_DIR: dataDir, AUTH_MODE: 'byok', JHOLA_LABS: '1', SERVER_PEPPER: PEPPER, SESSION_SECRET: 's', NODE_ENV: 'test', TINYFISH_API_KEY: ENV_KEY });
 
 const ALICE = 'tf_alice_key_0001';
 const BOB = 'tf_bob_key_000002';

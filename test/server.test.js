@@ -7,7 +7,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jhola-server-'));
-Object.assign(process.env, { JHOLA_DATA_DIR: dataDir, AUTH_MODE: 'password', APP_PASSWORD: 'open sesame', SESSION_SECRET: 'test-secret', NODE_ENV: 'test' });
+Object.assign(process.env, { JHOLA_DATA_DIR: dataDir, AUTH_MODE: 'password', JHOLA_LABS: '1', APP_PASSWORD: 'open sesame', SESSION_SECRET: 'test-secret', NODE_ENV: 'test' });
 delete process.env.TINYFISH_API_KEY;
 
 const { createApp } = await import('../server.js');

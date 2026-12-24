@@ -70,7 +70,7 @@ const say = (server, text, cookie) => req(server, 'POST', '/api/chat', { body: {
 let alice;
 let bob;
 before(async () => {
-  demo = await listen({ AUTH_MODE: 'byok', JHOLA_DEMO: '1', SERVER_PEPPER: PEPPER }, { validateKey: async () => {} });
+  demo = await listen({ AUTH_MODE: 'byok', JHOLA_DEMO: '1', JHOLA_LABS: '1', SERVER_PEPPER: PEPPER }, { validateKey: async () => {} });
   home = await listen({ AUTH_MODE: 'none' });
   alice = await signIn(ALICE);
   bob = await signIn(BOB);

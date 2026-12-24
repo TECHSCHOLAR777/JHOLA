@@ -30,6 +30,7 @@ if (isMain && process.env.JHOLA_DEMO === '1' && !readJSON('jobs.json', null)) {
 }
 const jobs = await import('./lib/jobs.js');
 const tf = await import('./lib/tinyfish.js');
+const { assertCanSpend, dailyRuns, validDailyRuns } = await import('./lib/spend.js');
 const { createAuth, createLimiter, originCheck } = await import('./lib/auth.js');
 const { hashPin, checkPin } = await import('./lib/pin.js');
 const { priceHunt } = await import('./lib/chores/priceHunt.js');
@@ -157,6 +158,10 @@ export function createApp(env = process.env, opts = {}) {
   const chatLimit = throttle(createLimiter({ limit: 60, windowMs: 60 * 60e3 }));
   const demo = env.JHOLA_DEMO === '1';
   const notInDemo = (_req, res, next) => (demo ? res.status(403).json({ error: DEMO_BLOCKED, code: 'demo' }) : next());
+  // Order, Compare and Forms skip the basket's rules, so they stay off unless asked for.
+  const labs = env.JHOLA_LABS === '1';
+  const OFF = 'This is switched off.';
+  const labsOnly = (_req, res, next) => (labs ? next() : res.status(404).json({ error: OFF, code: 'off' }));
 
   const app = express();
   app.disable('x-powered-by');
@@ -190,10 +195,21 @@ export function createApp(env = process.env, opts = {}) {
 
   const profile = () => readJSON('profile.json', {});
 
+  // The family's avoid list, applied to an order's words with the basket's own matcher.
+  function assertAllowed(text) {
+    const lines = parseOrder(String(text || ''), 'IN').items.map((it, i) => ({ itemId: i, app: 'x', productName: it.name }));
+    const offers = Object.fromEntries(lines.map((l) => [l.itemId, { x: [{ productName: l.productName, packs: 1 }] }]));
+    const hit = checkPlan({ plan: { lines }, offers, apps: ['x'], limits: { avoid: publicSettings().limits.avoid } });
+    if (hit) throw exposed(403, hit.code, hit.message);
+  }
+
   // Personal data (profile, settings) reaches the chore by closure, never the stored job.
   // fresh: check prices again even if this user saw them a few minutes ago.
   function startChore(type, input, { fresh = false } = {}) {
+    if (!labs && type !== 'jhola') throw exposed(404, 'off', OFF);
     if (demo && type !== 'jhola') throw exposed(403, 'demo', DEMO_BLOCKED);
+    if (type === 'order') assertAllowed(input.text);
+    if (!demo) assertCanSpend(); // say "daily limit" now, not halfway through the job
     const chore = CHORES[type];
     const run = demo ? (ctx, i) => chore.run(ctx, i, demoDeps) : chore.run;
     let secret = null;
@@ -230,11 +246,11 @@ export function createApp(env = process.env, opts = {}) {
   }));
 
   // ---- chores ----
-  app.post('/api/price-hunt', startLimit, wrap((req, res) => {
+  app.post('/api/price-hunt', labsOnly, startLimit, wrap((req, res) => {
     if (!String(req.body.product || '').trim()) return bad(res, 'Product is required');
     res.json(startChore('price_hunt', req.body));
   }));
-  app.post('/api/form-fill', startLimit, wrap((req, res) => {
+  app.post('/api/form-fill', labsOnly, startLimit, wrap((req, res) => {
     if (!/^https?:\/\//.test(req.body.url || '')) return bad(res, 'A full https:// form URL is required');
     res.json(startChore('form_fill', req.body));
   }));
@@ -315,11 +331,11 @@ export function createApp(env = process.env, opts = {}) {
   app.delete('/api/accounts/:app', notInDemo, wrap(async (req, res) => res.json(await accounts.disconnect(req.params.app))));
 
   // ---- order (one text box) ----
-  app.post('/api/order/parse', (req, res) => {
+  app.post('/api/order/parse', labsOnly, (req, res) => {
     const plan = parseOrder(String(req.body.text || '').slice(0, 500), 'IN');
     res.json({ ...plan, stores: plan.store ? [plan.store] : publicSettings().defaultStores, usingDefaults: !plan.store });
   });
-  app.post('/api/order', startLimit, wrap((req, res) => {
+  app.post('/api/order', labsOnly, startLimit, wrap((req, res) => {
     const text = String(req.body.text || '').trim();
     if (!text) return bad(res, 'Tell me what you need.');
     res.json(startChore('order', { text: text.slice(0, 500) }));
@@ -337,6 +353,8 @@ export function createApp(env = process.env, opts = {}) {
       textSize: TEXT_SIZES.includes(s.textSize) ? s.textSize : 'normal',
       feeOverrides: s.feeOverrides && typeof s.feeOverrides === 'object' ? s.feeOverrides : {},
       limits: cleanLimits(s.limits),
+      dailyRuns: dailyRuns(),
+      labs,
       hasPin: !!s.pinHash,
       demo,
     };
@@ -392,6 +410,7 @@ export function createApp(env = process.env, opts = {}) {
       textSize: TEXT_SIZES.includes(b.textSize) ? b.textSize : cur.textSize,
       feeOverrides: b.feeOverrides && typeof b.feeOverrides === 'object' ? cleanFees(b.feeOverrides) : cur.feeOverrides,
       limits: b.limits && typeof b.limits === 'object' ? cleanLimits(b.limits, cur.limits) : cur.limits,
+      dailyRuns: validDailyRuns(b.dailyRuns) ? b.dailyRuns : cur.dailyRuns,
     };
     if (b.newPin && /^\d{4,6}$/.test(String(b.newPin))) Object.assign(next, hashPin(String(b.newPin)));
     if (b.clearPin) { delete next.pinHash; delete next.pinSalt; }
@@ -493,7 +512,7 @@ export function createApp(env = process.env, opts = {}) {
     if (err.type === 'entity.parse.failed' || err.type === 'entity.too.large') {
       return res.status(err.status || 400).json({ error: 'That request could not be read.', code: 'bad_request' });
     }
-    if (err.status === 404) return res.status(404).json({ error: 'Not found', code: 'not_found' });
+    if (err.status === 404 && !err.expose) return res.status(404).json({ error: 'Not found', code: 'not_found' });
     sendError(res, err);
   });
 
